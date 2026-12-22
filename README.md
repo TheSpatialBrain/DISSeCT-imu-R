@@ -20,7 +20,7 @@ The port is in progress, in stages:
 | 1 | Package, example data, column names, utilities | done |
 | 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | done |
 | 3 | Kinematic features of the segments | done |
-| 4 | Time-frequency features (wavelet transform, as in the article) | to do |
+| 4 | Time-frequency features (wavelet transform, as in the article) | done |
 | 5 | Clustering (Gaussian mixture, UMAP) | to do |
 | 6 | 3D pose plots, and the walkthroughs (one per step of the pipeline) | to do |
 
@@ -97,16 +97,27 @@ features <- compute_feature_all(imu, chpt)          # one row per segment
 dim(features)  # 3294 segments, 198 features
 ```
 
-On the example recording, the features match the Python implementation's to within 1e-12 (relative), and it takes about 16 s (Python: about 29 s). Use `cores` to share the work between several cores. They also match the article's (`read_example_data("features")`), except the zero crossings of the angular velocity in 3-5% of the segments. The article counted a passage through exactly 0 upwards but not downwards (see `?number_crossing_m`). The 42 time-frequency features will come in the next stage.
+On the example recording, the features match the Python implementation's to within 1e-12 (relative), and it takes about 16 s (Python: about 29 s). Use `cores` to share the work between several cores. They also match the article's (`read_example_data("features")`), except the zero crossings of the angular velocity in 3-5% of the segments. The article counted a passage through exactly 0 upwards but not downwards (see `?number_crossing_m`).
 
-## 6. Tests
+## 6. Time-frequency features
+
+`compute_feature_cwt()` computes the article's 42 time-frequency features. For each channel of the angular velocity and residual acceleration, it averages the wavelet power of the whole recording in 7 bands of 2.5 Hz between 2.5 and 20 Hz, takes the median over each segment, then the log10.
+
+```r
+tf <- compute_feature_cwt(imu, chpt)  # 3294 segments, 42 features
+all_features <- cbind(features, tf)   # the 240 features of the article
+```
+
+The article computed these features with the R package [WaveletComp](https://CRAN.R-project.org/package=WaveletComp). `compute_cwt()` is an independent implementation of the same Morlet transform, after Torrence & Compo (1998), with WaveletComp's conventions. It reproduces the article's features to within 1e-13, in about a minute for the example recording (about 1 GB of memory per channel; `cores` processes channels in parallel). The Python implementation uses ssqueezepy and averages the modulus instead of the power, so its values differ from the article's.
+
+## 7. Tests
 
 From the folder of the repository, in R: `testthat::test_local()`. Two groups of tests need more:
 
 * the example data from a local clone of DISSeCT-imu-python: set the environment variable `DISSECT_DATA_DIR` to its `data` folder (e.g. `Sys.setenv(DISSECT_DATA_DIR = "~/Documents/DISSeCT-imu-python/data")`);
 * a real download from GitHub: `Sys.setenv(DISSECT_TEST_DOWNLOAD = "true")`.
 
-## 7. Credits and license
+## 8. Credits and license
 
 DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md). The change point detection is ported from [ruptures](https://github.com/deepcharles/ruptures) (BSD 2-Clause License, see `inst/THIRD_PARTY_LICENSES.md`).
 
