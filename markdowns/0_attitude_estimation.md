@@ -83,7 +83,7 @@ round(head(df[c(COL_QUAT, COL_ACC_G, COL_ACC_R)], 3), 4)
 3 0.3222 0.1780 -0.7685 0.5233 -0.6815 0.0636 0.7290 0.0876 -0.0927 -0.3227
 ```
 
-The attitude columns of the example data come from the preprocessing of the article, which used another implementation of the filter: they differ from the ones computed here. The direction of gravity differs by a few degrees (`angle_between()` of IMU-analysis gives the angle between two directions, in degrees):
+The attitude columns of the example data come from the preprocessing of the article, which used the EKF of the Python package [ahrs](https://github.com/Mayitzin/ahrs) version 0.3.0, whose measurement Jacobian is incorrect (fixed in version 0.4.0, which IMU-analysis follows): they differ from the ones computed here. The direction of gravity differs by a few degrees (`angle_between()` of IMU-analysis gives the angle between two directions, in degrees):
 
 ```R
 angle <- angle_between(acc_G, as.matrix(imu[1:nrow(df), COL_ACC_G]))

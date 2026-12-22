@@ -2,6 +2,8 @@
 
 R implementation of DISSeCT ("Decomposition of Inertial Sequences by Segmentation and Clustering in Tandem"): behavioural mapping from a head-mounted inertial measurement unit (IMU), as described in [Fayat et al., PLoS Biology, 2025](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.3003431).
 
+> **Prefer Python?** [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python) implements the same pipeline as a Python package, `dissect`, with the same example data and one notebook per walkthrough of this repository.
+
 The pipeline:
 
 1. **Attitude estimation**: orientation of the head from the IMU, then its gravitational and non-gravitational acceleration, with the attitude filters of [IMU-analysis](https://github.com/TheSpatialBrain/IMU-analysis) (R package `imuAnalysis`).
