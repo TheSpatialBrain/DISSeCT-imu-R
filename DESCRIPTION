@@ -18,12 +18,14 @@ BugReports: https://github.com/TheSpatialBrain/DISSeCT-imu-R/issues
 Depends: R (>= 4.1)
 Imports:
     imuAnalysis,
+    mclust,
     nanoparquet,
     parallel,
     Rcpp,
     stats,
     tools,
-    utils
+    utils,
+    uwot
 Suggests:
     jsonlite,
     testthat (>= 3.0.0)

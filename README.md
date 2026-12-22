@@ -21,7 +21,7 @@ The port is in progress, in stages:
 | 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | done |
 | 3 | Kinematic features of the segments | done |
 | 4 | Time-frequency features (wavelet transform, as in the article) | done |
-| 5 | Clustering (Gaussian mixture, UMAP) | to do |
+| 5 | Clustering (Gaussian mixture, UMAP) | done |
 | 6 | 3D pose plots, and the walkthroughs (one per step of the pipeline) | to do |
 
 Each stage is checked against the Python implementation, and the time-frequency features against the values of the article.
@@ -110,15 +110,46 @@ all_features <- cbind(features, tf)   # the 240 features of the article
 
 The article computed these features with the R package [WaveletComp](https://CRAN.R-project.org/package=WaveletComp). `compute_cwt()` is an independent implementation of the same Morlet transform, after Torrence & Compo (1998), with WaveletComp's conventions. It reproduces the article's features to within 1e-13, in about a minute for the example recording (about 1 GB of memory per channel; `cores` processes channels in parallel). The Python implementation uses ssqueezepy and averages the modulus instead of the power, so its values differ from the article's.
 
-## 7. Tests
+## 7. Clustering
+
+`cluster_segments()` runs the article's clustering pipeline (notebook `03_clustering` of the Python implementation):
+
+1. `detect_outliers()` flags segments far from the others (robust z-scores above 35), and the segments just before and after putative wet-dog shakes.
+2. `standardize()` and `fit_pca()` compute z-scores and a PCA to 30 dimensions, fitted on the other segments.
+3. `fit_gmm()` fits a Gaussian mixture with 48 components and full covariance matrices ([mclust](https://mclust-org.github.io/mclust/)), started from k-means as in scikit-learn.
+4. `umap_embedding()` computes a 2D UMAP embedding ([uwot](https://github.com/jlmelville/uwot)) to look at the clusters.
+
+```r
+features <- read_example_data("features")  # the 44,322 segments of the article
+res <- cluster_segments(features)          # about 6 minutes
+head(res$summary)                          # laid out as read_example_data("summary_table")
+plot(res$summary$umap1, res$summary$umap2, col = res$summary$cluster + 2, pch = ".")
+```
+
+Clusters are numbered from 0, and outliers are -1, as in the article's summary table. The outliers and the PCA are identical to the Python implementation's.
+
+A mixture of 48 Gaussians in 30 dimensions has many solutions, so the partition depends on the starting point: two fits agree with an adjusted Rand index of about 0.5-0.6. This holds between the Python notebook and the article, between two seeds, and between R and either of them. `seed` makes a fit reproducible in R. To use the article's clusters instead, rebuild its mixture from the probabilities in its summary table, then assign segments to it:
+
+```r
+summary_table <- read_example_data("summary_table")
+ok <- !summary_table$is_outlier
+P <- as.matrix(summary_table[ok, sprintf("%02d", 0:47)])
+article_gmm <- gmm_from_probabilities(res$scores[ok, ], P)
+article <- cluster_segments(features, gmm = article_gmm, umap = FALSE)
+mean(article$summary$cluster == summary_table$cluster)  # 0.992
+```
+
+The UMAP layout is random, so it differs from the article's, but it keeps the neighbourhoods of the segments as well.
+
+## 8. Tests
 
 From the folder of the repository, in R: `testthat::test_local()`. Two groups of tests need more:
 
 * the example data from a local clone of DISSeCT-imu-python: set the environment variable `DISSECT_DATA_DIR` to its `data` folder (e.g. `Sys.setenv(DISSECT_DATA_DIR = "~/Documents/DISSeCT-imu-python/data")`);
 * a real download from GitHub: `Sys.setenv(DISSECT_TEST_DOWNLOAD = "true")`.
 
-## 8. Credits and license
+## 9. Credits and license
 
-DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md). The change point detection is ported from [ruptures](https://github.com/deepcharles/ruptures) (BSD 2-Clause License, see `inst/THIRD_PARTY_LICENSES.md`).
+DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md). The change point detection is ported from [ruptures](https://github.com/deepcharles/ruptures) (BSD 2-Clause License, see `inst/THIRD_PARTY_LICENSES.md`). The clustering uses the R packages mclust (GPL >= 2) and uwot (GPL-3) as dependencies.
 
 If you use DISSeCT, please cite: Fayat R. et al. (2025), PLoS Biology, [doi:10.1371/journal.pbio.3003431](https://doi.org/10.1371/journal.pbio.3003431).
