@@ -2,6 +2,87 @@
 
 R implementation of DISSeCT ("Decomposition of Inertial Sequences by Segmentation and Clustering in Tandem"): behavioural mapping from a head-mounted inertial measurement unit (IMU), as described in [Fayat et al., PLoS Biology, 2025](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.3003431).
 
-Port of the Python implementation, [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python), itself a fork of [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT) by Romain Fayat. Work in progress.
+The pipeline:
 
-Released under the [MIT License](LICENSE.md).
+1. **Attitude estimation**: orientation of the head from the IMU, then its gravitational and non-gravitational acceleration, with the attitude filters of [IMU-analysis](https://github.com/TheSpatialBrain/IMU-analysis) (R package `imuAnalysis`).
+2. **Segmentation** of the recording by kernel change point detection.
+3. **Features** of each segment: kinematic (statistics, correlations, tilt, heading) and time-frequency (wavelet transform).
+4. **Clustering** of the segments into behavioural motifs.
+
+It is a port of the Python implementation, [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python), itself a fork of [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT) by Romain Fayat. The R package is called `dissect`, as the Python one.
+
+## Status
+
+The port is in progress, in stages:
+
+| Stage | Content | Status |
+|---|---|---|
+| 1 | Package, example data, column names, utilities | done |
+| 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | to do |
+| 3 | Kinematic features of the segments | to do |
+| 4 | Time-frequency features (wavelet transform, as in the article) | to do |
+| 5 | Clustering (Gaussian mixture, UMAP) | to do |
+| 6 | 3D pose plots, and the walkthroughs (one per step of the pipeline) | to do |
+
+Each stage is checked against the Python implementation, and the time-frequency features against the values of the article.
+
+---
+
+## 1. Prerequisites
+
+Install **R** (4.1 or later; a recent version is recommended), an editor (**RStudio** or **Positron**), and a **C++ compiler**: `imuAnalysis`, which `dissect` uses, contains C++ code that is compiled when it is installed.
+
+* **Windows**: install **R** from [CRAN for Windows](https://cran.r-project.org/bin/windows/base/), then **Rtools** from [CRAN Rtools](https://cran.r-project.org/bin/windows/Rtools/), the version matching your R version (R 4.5 and 4.6 use Rtools45), with the default options. Restart RStudio or Positron afterwards.
+* **macOS**: install **R** from [CRAN for macOS](https://cran.r-project.org/bin/macosx/) (Apple Silicon `arm64` or Intel `x86_64`), then the Xcode Command Line Tools, in Terminal (click **Install** in the window that opens):
+  ```bash
+  xcode-select --install
+  ```
+* **Linux (Ubuntu / Debian)**:
+  ```bash
+  sudo apt-get update
+  sudo apt-get install -y r-base r-base-dev
+  ```
+
+In R, `pkgbuild::has_build_tools(debug = TRUE)` (after `install.packages("pkgbuild")`) should print `TRUE`. More details, and help when it fails, are in the [installation guide of IMU-analysis](https://github.com/TheSpatialBrain/IMU-analysis/blob/main/analysis/R/README.md#1-prerequisites).
+
+## 2. Installation
+
+In R:
+
+```r
+install.packages("pak")  # once
+pak::pak("TheSpatialBrain/DISSeCT-imu-R")
+```
+
+This installs `dissect` and the packages it needs, including `imuAnalysis` from GitHub (compiled, which takes a minute or two). If your project uses `renv`, use `renv::install("TheSpatialBrain/DISSeCT-imu-R")` then `renv::snapshot()` instead.
+
+To work on the package itself, clone this repository, open it in RStudio or Positron, and install it from the clone with `pak::local_install()` (or load it without installing with `devtools::load_all()`).
+
+## 3. Example data
+
+The example data of the article (one 39-minute recording, its segmentation and 3D pose, and the features and clustering of the article for 32 recordings) is kept, as Parquet files, in [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python/tree/main/data): see its [description](https://github.com/TheSpatialBrain/DISSeCT-imu-python/blob/main/data/README.md). The R package downloads it, once, into a cache folder of your computer (about 195 MB in all), and checks each file:
+
+```r
+library(dissect)
+download_example_data()                  # all files, once
+imu  <- read_example_data("example_imu")  # 700,418 samples at 300 Hz
+chpt <- read_example_data("example_chpt") # segmentation of the article
+head(imu[, c(COL_ACC, COL_GYR)])
+```
+
+`read_example_data()` downloads a file first if needed. `example_data_files` lists the files, and `example_data_dir()` gives the folder (change it with `options(dissect.data_dir = "...")`). The data is always downloaded from the same version of DISSeCT-imu-python, so the results do not change under a given version of the package.
+
+**Row positions.** As in Python, `example_chpt` gives the segments as 0-based positions: segment `i` is rows `(iloc_start + 1):iloc_end` in R. Functions taking change points, such as `split_and_map()` and `chpt_to_label()`, use the same numbers as their Python equivalents.
+
+## 4. Tests
+
+From the folder of the repository, in R: `testthat::test_local()`. Two groups of tests need more:
+
+* the example data from a local clone of DISSeCT-imu-python: set the environment variable `DISSECT_DATA_DIR` to its `data` folder (e.g. `Sys.setenv(DISSECT_DATA_DIR = "~/Documents/DISSeCT-imu-python/data")`);
+* a real download from GitHub: `Sys.setenv(DISSECT_TEST_DOWNLOAD = "true")`.
+
+## 5. Credits and license
+
+DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md).
+
+If you use DISSeCT, please cite: Fayat R. et al. (2025), PLoS Biology, [doi:10.1371/journal.pbio.3003431](https://doi.org/10.1371/journal.pbio.3003431).
