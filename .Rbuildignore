@@ -6,3 +6,4 @@
 ^dev$
 ^\.github$
 ^src/.*\.(o|so|dll|dylib)$
+^pictures$
