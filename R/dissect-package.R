@@ -20,4 +20,6 @@
 #' (\url{https://github.com/TheSpatialBrain/IMU-analysis}).
 #'
 #' @keywords internal
+#' @useDynLib dissect, .registration = TRUE
+#' @importFrom Rcpp sourceCpp
 "_PACKAGE"

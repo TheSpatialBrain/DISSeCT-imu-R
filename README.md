@@ -18,7 +18,7 @@ The port is in progress, in stages:
 | Stage | Content | Status |
 |---|---|---|
 | 1 | Package, example data, column names, utilities | done |
-| 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | to do |
+| 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | done |
 | 3 | Kinematic features of the segments | to do |
 | 4 | Time-frequency features (wavelet transform, as in the article) | to do |
 | 5 | Clustering (Gaussian mixture, UMAP) | to do |
@@ -74,15 +74,28 @@ head(imu[, c(COL_ACC, COL_GYR)])
 
 **Row positions.** As in Python, `example_chpt` gives the segments as 0-based positions: segment `i` is rows `(iloc_start + 1):iloc_end` in R. Functions taking change points, such as `split_and_map()` and `chpt_to_label()`, use the same numbers as their Python equivalents.
 
-## 4. Tests
+## 4. Segmentation
+
+`kernel_cpd_parallel()` segments a recording as in the article (notebook `01_changepoint` of the Python implementation): kernel change point detection with a Gaussian kernel, on the standardized gravitational acceleration and angular velocity, in chunks of 18,000 samples.
+
+```r
+imu <- read_example_data("example_imu")
+X <- standardize(imu[, c(COL_ACC_G, COL_GYR)])  # z-scores, as scikit-learn's StandardScaler
+chpt <- kernel_cpd_parallel(X, pen = 14, n_points_chunk = 18000, kernel = "rbf", min_size = 10)
+length(chpt)  # number of segments
+```
+
+The detection is a port of [ruptures](https://github.com/deepcharles/ruptures) (C++): with the same data and parameters, it gives the same change points as the Python implementation (3,802 segments on the example recording, in about 6 s). `gamma`, the bandwidth of the kernel, is estimated by `approximate_gamma()` on a random subsample, which differs from Python's: pass Python's `gamma` to reproduce its segmentation exactly. `randindex_adjusted()` compares two segmentations, and `chpt_to_label()` gives the segment of each sample.
+
+## 5. Tests
 
 From the folder of the repository, in R: `testthat::test_local()`. Two groups of tests need more:
 
 * the example data from a local clone of DISSeCT-imu-python: set the environment variable `DISSECT_DATA_DIR` to its `data` folder (e.g. `Sys.setenv(DISSECT_DATA_DIR = "~/Documents/DISSeCT-imu-python/data")`);
 * a real download from GitHub: `Sys.setenv(DISSECT_TEST_DOWNLOAD = "true")`.
 
-## 5. Credits and license
+## 6. Credits and license
 
-DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md).
+DISSeCT was written by Romain Fayat (original Python implementation, [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT)); this R implementation is maintained by [TheSpatialBrain](https://github.com/TheSpatialBrain). Released under the [MIT License](LICENSE.md). The change point detection is ported from [ruptures](https://github.com/deepcharles/ruptures) (BSD 2-Clause License, see `inst/THIRD_PARTY_LICENSES.md`).
 
 If you use DISSeCT, please cite: Fayat R. et al. (2025), PLoS Biology, [doi:10.1371/journal.pbio.3003431](https://doi.org/10.1371/journal.pbio.3003431).
