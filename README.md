@@ -75,6 +75,8 @@ pak::pak("TheSpatialBrain/DISSeCT-imu-R")
 
 This installs `dissect` and the packages it needs, including `imuAnalysis` from GitHub (compiled, which takes a minute or two). If your project uses `renv`, use `renv::install("TheSpatialBrain/DISSeCT-imu-R")` then `renv::snapshot()` instead.
 
+**Versions.** Each release has a version number and a tag (`v0.1.0`, ...); [`NEWS.md`](NEWS.md) lists what changed. To reproduce an analysis with a given version, install that version instead of the latest code: `pak::pak("TheSpatialBrain/DISSeCT-imu-R@v0.1.0")`. `packageVersion("dissect")` gives the installed version.
+
 To work on the package itself, clone this repository, open it in RStudio or Positron, and install it from the clone with `pak::local_install()` (or load it without installing with `devtools::load_all()`).
 
 ## 3. Example data
