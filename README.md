@@ -11,12 +11,27 @@ The pipeline:
 
 It is a port of the Python implementation, [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python), itself a fork of [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT) by Romain Fayat. The R package is called `dissect`, as the Python one.
 
-## Status
+## Walkthroughs
 
-The port is in progress, in stages:
+Six walkthroughs, in [`markdowns/`](markdowns), go through the pipeline on the example data, one per notebook of the Python implementation:
 
-| Stage | Content | Status |
-|---|---|---|
+0. [Attitude estimation](markdowns/0_attitude_estimation.md): orientation, gravitational and residual acceleration, with the EKF of IMU-analysis.
+1. [Change point detection](markdowns/1_changepoint.md): segmentation of the recording.
+2. [Features](markdowns/2_features.md): the 240 features of each segment.
+3. [Clustering](markdowns/3_clustering.md): outliers, PCA, Gaussian mixture, UMAP, and the clusters of the article.
+4. [Skeletons in 3D](markdowns/4_plot_skeleton.md): the pose of the rat, from videos.
+5. [Tilt and heading on the sphere](markdowns/5_polar_plot.md): one segment in 3D and on a map of the sphere.
+
+## Agreement with the Python implementation and the article
+
+- **Segmentation:** the same change points as the Python implementation, with the same parameters.
+- **Kinematic features:** the same as the Python implementation's (to within 1e-12), and as the article's, except the zero crossings of the angular velocity in a few percent of the segments.
+- **Time-frequency features:** the same as the article's (to within 1e-13); the Python implementation computes another quantity.
+- **Clustering:** the same outliers and PCA as the Python implementation. A Gaussian mixture with 48 components depends on its starting point, so no fit reproduces the article's clusters; the article's mixture can be rebuilt from its probabilities.
+
+The walkthroughs are rendered from `dev/walkthroughs/` by `dev/render_walkthroughs.R`, and the reference outputs of the tests are made by the scripts of `dev/`.
+
+---|---|---|
 | 1 | Package, example data, column names, utilities | done |
 | 2 | Segmentation (kernel change point detection, ported from [ruptures](https://github.com/deepcharles/ruptures)) | done |
 | 3 | Kinematic features of the segments | done |
