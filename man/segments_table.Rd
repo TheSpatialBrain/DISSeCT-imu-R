@@ -5,7 +5,7 @@
 \alias{window_ids}
 \title{Segments of a Batch of Recordings}
 \usage{
-segments_table(names, chpts, sr)
+segments_table(names, chpts, sr, positions = NULL)
 
 window_ids(name, chpt)
 }
@@ -18,6 +18,9 @@ window_ids(name, chpt)
 
 \item{sr}{Sampling rate, in Hz.}
 
+\item{positions}{Optional: the positions of the segments in the files,
+from \code{segment_recordings(..., return_positions = TRUE)}.}
+
 \item{name}{Name of one recording.}
 
 \item{chpt}{Its change points.}
@@ -25,7 +28,11 @@ window_ids(name, chpt)
 \value{
 \code{segments_table()}: a data frame with columns
   \code{window_id}, \code{recording}, \code{iloc_start}, \code{iloc_end}
-  (0-based, end excluded), \code{duration} (s) and \code{edge}.
+  (0-based, end excluded, counting the rows of the recording as read, or
+  of its part), \code{duration} (s) and \code{edge}; with
+  \code{positions}, also \code{row_start} and \code{row_end} (the rows
+  of the file) and \code{counter_start} and \code{counter_end}
+  (\code{NA} for recordings without a counter).
   \code{window_ids()}: a character vector.
 }
 \description{

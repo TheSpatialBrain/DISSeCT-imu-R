@@ -121,6 +121,10 @@
     "rec_a",
     "sub/rec_b"
    ],
+   "part": [
+    1,
+    1
+   ],
    "ok": [
     true,
     true
@@ -267,7 +271,8 @@
    "counter",
    "filled",
    "flipped",
-   "gap",
+   "gap-part1",
+   "gap-part2",
    "good",
    "nan",
    "no_time",
@@ -279,12 +284,31 @@
    "two_gx",
    "with_q"
   ],
+  "part": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   2,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
   "ok": [
    false,
    false,
    true,
    false,
-   false,
+   true,
+   true,
    true,
    false,
    false,
@@ -301,7 +325,8 @@
    0,
    300,
    300,
-   0,
+   100,
+   190,
    300,
    0,
    0,
@@ -318,7 +343,8 @@
    null,
    3.0000000000000027,
    3.0000000000000027,
-   null,
+   1.0000000000000009,
+   1.9000000000000017,
    3.0000000000000027,
    null,
    null,
@@ -335,7 +361,8 @@
    null,
    99.99999999999991,
    99.99999999999991,
-   null,
+   99.99999999999991,
+   99.99999999999991,
    99.99999999999991,
    null,
    null,
@@ -352,7 +379,8 @@
    "",
    "time",
    "time",
-   "",
+   "time",
+   "time",
    "time",
    "",
    "",
@@ -379,6 +407,7 @@
    0,
    0,
    0,
+   0,
    0
   ],
   "quaternions": [
@@ -386,6 +415,7 @@
    false,
    false,
    true,
+   false,
    false,
    false,
    false,
@@ -413,6 +443,7 @@
    false,
    false,
    false,
+   false,
    false
   ],
   "problem": [
@@ -420,7 +451,8 @@
    "missing columns: time (or give the sampling rate)",
    "",
    "the quaternions disagree with the gravitational acceleration (median 133.6 degrees): they must rotate the head frame into the Earth frame (z up), with qw the scalar part, and come from the same attitude estimate",
-   "gap in the time: 0.11 s at t = 0.99 s (sampling period 0.01 s, 10 missing samples, at most 5 filled)",
+   "",
+   "",
    "",
    "missing or non-numeric values in: gy",
    "missing columns: time (or give the sampling rate)",
@@ -439,7 +471,8 @@
    "counter",
    "filled",
    "flipped",
-   "gap",
+   "gap-part1",
+   "gap-part2",
    "good",
    "nan",
    "no_time",
@@ -451,12 +484,31 @@
    "two_gx",
    "with_q"
   ],
+  "part": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   2,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
   "ok": [
    false,
    true,
    true,
    false,
-   false,
+   true,
+   true,
    true,
    false,
    true,
@@ -473,7 +525,8 @@
    300,
    300,
    300,
-   0,
+   100,
+   190,
    300,
    0,
    300,
@@ -490,7 +543,8 @@
    3.0000000000000027,
    3.0000000000000027,
    3.0000000000000027,
-   null,
+   1.0000000000000009,
+   1.9000000000000017,
    3.0000000000000027,
    null,
    3.0000000000000027,
@@ -507,7 +561,8 @@
    99.99999999999991,
    99.99999999999991,
    99.99999999999991,
-   null,
+   99.99999999999991,
+   99.99999999999991,
    99.99999999999991,
    null,
    99.99999999999991,
@@ -524,7 +579,8 @@
    "counter",
    "time",
    "time",
-   "",
+   "time",
+   "time",
    "time",
    "",
    "rows",
@@ -551,6 +607,7 @@
    0,
    0,
    0,
+   0,
    0
   ],
   "quaternions": [
@@ -558,6 +615,7 @@
    true,
    false,
    true,
+   false,
    false,
    false,
    false,
@@ -585,6 +643,7 @@
    false,
    false,
    false,
+   false,
    false
   ],
   "problem": [
@@ -592,7 +651,8 @@
    "",
    "",
    "the quaternions disagree with the gravitational acceleration (median 133.6 degrees): they must rotate the head frame into the Earth frame (z up), with qw the scalar part, and come from the same attitude estimate",
-   "gap in the time: 0.11 s at t = 0.99 s (sampling period 0.01 s, 10 missing samples, at most 5 filled)",
+   "",
+   "",
    "",
    "missing or non-numeric values in: gy",
    "",
@@ -657,6 +717,120 @@
     0,
     15
    ]
+  ]
+ },
+ "split": {
+  "model": {
+   "mean": [
+    -0.018713783055803793,
+    0.034406977143741385,
+    0.9962502798275862,
+    4.317742048968965,
+    0.026779312441379047,
+    -0.00795833981150695
+   ],
+   "std": [
+    0.035120247382598536,
+    0.0683174623702626,
+    0.007115289490923356,
+    24.607886477549894,
+    24.985932829350837,
+    25.033046536814098
+   ],
+   "gamma": 0.13570452658988194,
+   "columns": [
+    "ax_G",
+    "ay_G",
+    "az_G",
+    "gx",
+    "gy",
+    "gz"
+   ],
+   "samples": 290,
+   "recordings": 2
+  },
+  "chpts": [
+   [
+    100
+   ],
+   [
+    93,
+    110,
+    120,
+    130,
+    140,
+    150,
+    160,
+    170,
+    180,
+    190
+   ]
+  ],
+  "positions": [
+   {
+    "row_start": [
+     0
+    ],
+    "row_end": [
+     100
+    ]
+   },
+   {
+    "row_start": [
+     100,
+     193,
+     210,
+     220,
+     230,
+     240,
+     250,
+     260,
+     270,
+     280
+    ],
+    "row_end": [
+     193,
+     210,
+     220,
+     230,
+     240,
+     250,
+     260,
+     270,
+     280,
+     290
+    ]
+   }
+  ]
+ },
+ "counter_positions": {
+  "row_start": [
+   0.0,
+   47.0,
+   97.0,
+   98.0,
+   99.0
+  ],
+  "row_end": [
+   47.0,
+   97.0,
+   98.0,
+   99.0,
+   296.0
+  ],
+  "counter_start": [
+   831811.0,
+   831861.0,
+   831911.0,
+   831912.0,
+   831913.0
+  ],
+  "counter_end": [
+   831861.0,
+   831911.0,
+   831912.0,
+   831913.0,
+   832111.0
   ]
  }
 }

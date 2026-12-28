@@ -8,8 +8,12 @@
 # loaded after this file)
 .signals <- function() c(COL_ACC_G, COL_GYR)
 
-# Read a recording with the options of check_recordings() (sr, max_fill)
-.read <- function(path, read_options) do.call(read_recording, c(list(path), read_options))
+# Read a recording (or one part) with the options of check_recordings() (sr, max_fill, split)
+.read <- function(path, read_options, part = NULL) {
+  do.call(read_recording, c(list(path), read_options, list(part = part)))
+}
+
+.parts <- function(parts, paths) if (is.null(parts)) vector("list", length(paths)) else as.list(parts)
 
 #' One Segmentation Model for a Batch of Recordings
 #'
@@ -37,8 +41,11 @@
 #' @param progress Optional function \code{(done, total)}, called after each
 #'   recording is read.
 #' @param read_options List of arguments of \code{\link{read_recording}()}
-#'   (\code{sr} for recordings without a time column, \code{max_fill}), the
-#'   same as for \code{check_recordings()}.
+#'   (\code{sr} for recordings without a time column, \code{max_fill},
+#'   \code{split}), the same as for \code{check_recordings()}.
+#' @param parts The part of each recording (the \code{part} column of
+#'   \code{check_recordings()}, for recordings split at long gaps), or
+#'   \code{NULL} for the whole recordings.
 #' @param X Numeric matrix of the signals (columns \code{ax_G}, \code{ay_G},
 #'   \code{az_G}, \code{gx}, \code{gy}, \code{gz}).
 #' @param model A model from \code{fit_shared_model()}.
@@ -55,7 +62,9 @@
 #' }
 #'
 #' @export
-fit_shared_model <- function(paths, n_gamma = 10000, seed = 0, progress = NULL, read_options = NULL) {
+fit_shared_model <- function(paths, n_gamma = 10000, seed = 0, progress = NULL, read_options = NULL,
+                             parts = NULL) {
+  parts <- .parts(parts, paths)
   signals <- .signals()
   n <- 0
   total <- 0
@@ -64,7 +73,7 @@ fit_shared_model <- function(paths, n_gamma = 10000, seed = 0, progress = NULL, 
   weights <- list()
   .with_seed(seed, {
     for (i in seq_along(paths)) {
-      X <- as.matrix(.read(paths[i], read_options)[, signals])
+      X <- as.matrix(.read(paths[i], read_options, parts[[i]])[, signals])
       n <- n + nrow(X)
       total <- total + colSums(X)
       total_sq <- total_sq + colSums(X^2)
@@ -121,13 +130,18 @@ zscore <- function(X, model) {
 #' @param cores Number of cores (see \code{\link{split_and_map}()}).
 #' @param progress Optional function \code{(done, total)}, called as chunks
 #'   end.
-#' @param read_options See \code{\link{fit_shared_model}()}. The change
-#'   points count the rows of the recordings as read, missing samples
-#'   filled.
+#' @param read_options,parts See \code{\link{fit_shared_model}()}. The
+#'   change points count the rows of the recordings as read (or of their
+#'   part), missing samples filled.
+#' @param return_positions Logical: also return the positions of the
+#'   segments in the files (\code{\link{file_positions}()}), for
+#'   \code{\link{segments_table}()}.
 #' @param n Number of samples of a recording.
 #'
 #' @return \code{segment_recordings()}: a list with one integer vector of
-#'   change points per recording, ending with its number of samples.
+#'   change points per recording, ending with its number of samples; with
+#'   \code{return_positions}, a list with \code{chpts} and \code{positions}
+#'   (a data frame per recording).
 #'   \code{chunk_bounds()}: a matrix with columns \code{start} and
 #'   \code{end} (0-based, end excluded).
 #'
@@ -136,8 +150,11 @@ zscore <- function(X, model) {
 #'
 #' @export
 segment_recordings <- function(paths, model, pen = 14, min_size = 10, n_points_chunk = 18000,
-                               cores = 1, progress = NULL, read_options = NULL) {
+                               cores = 1, progress = NULL, read_options = NULL, parts = NULL,
+                               return_positions = FALSE) {
   signals <- .signals()
+  parts <- .parts(parts, paths)
+  traces <- vector("list", length(paths))
   gamma <- model$gamma
   results <- vector("list", length(paths))
   queue <- list()
@@ -159,7 +176,10 @@ segment_recordings <- function(paths, model, pen = 14, min_size = 10, n_points_c
   lengths <- integer(length(paths))
   batch_size <- 4 * max(1L, as.integer(cores))
   for (i in seq_along(paths)) {
-    Z <- zscore(as.matrix(.read(paths[i], read_options)[, signals]), model)
+    imu <- .read(paths[i], read_options, parts[[i]])
+    if (return_positions) traces[[i]] <- imu[, intersect(c("row", "counter"), names(imu)), drop = FALSE]
+    Z <- zscore(as.matrix(imu[, signals]), model)
+    rm(imu)
     lengths[i] <- nrow(Z)
     bounds <- chunk_bounds(nrow(Z), n_points_chunk, min_size)
     results[[i]] <- vector("list", nrow(bounds))
@@ -171,7 +191,9 @@ segment_recordings <- function(paths, model, pen = 14, min_size = 10, n_points_c
     if (length(queue) >= batch_size) run()
   }
   run()
-  lapply(seq_along(paths), function(i) as.integer(c(unlist(results[[i]]), lengths[i])))
+  chpts <- lapply(seq_along(paths), function(i) as.integer(c(unlist(results[[i]]), lengths[i])))
+  if (!return_positions) return(chpts)
+  list(chpts = chpts, positions = lapply(seq_along(paths), function(i) file_positions(traces[[i]], chpts[[i]])))
 }
 
 #' @rdname segment_recordings
@@ -195,19 +217,25 @@ chunk_bounds <- function(n, n_points_chunk, min_size) {
 #' @param chpts Change points of each recording (from
 #'   \code{\link{segment_recordings}()}).
 #' @param sr Sampling rate, in Hz.
+#' @param positions Optional: the positions of the segments in the files,
+#'   from \code{segment_recordings(..., return_positions = TRUE)}.
 #' @param name Name of one recording.
 #' @param chpt Its change points.
 #'
 #' @return \code{segments_table()}: a data frame with columns
 #'   \code{window_id}, \code{recording}, \code{iloc_start}, \code{iloc_end}
-#'   (0-based, end excluded), \code{duration} (s) and \code{edge}.
+#'   (0-based, end excluded, counting the rows of the recording as read, or
+#'   of its part), \code{duration} (s) and \code{edge}; with
+#'   \code{positions}, also \code{row_start} and \code{row_end} (the rows
+#'   of the file) and \code{counter_start} and \code{counter_end}
+#'   (\code{NA} for recordings without a counter).
 #'   \code{window_ids()}: a character vector.
 #'
 #' @examples
 #' segments_table(c("a", "b"), list(c(10, 25, 40), c(5, 30)), sr = 300)
 #'
 #' @export
-segments_table <- function(names, chpts, sr) {
+segments_table <- function(names, chpts, sr, positions = NULL) {
   tables <- lapply(seq_along(names), function(k) {
     chpt <- as.integer(chpts[[k]])
     start <- c(0L, utils::head(chpt, -1))
@@ -216,6 +244,15 @@ segments_table <- function(names, chpts, sr) {
                iloc_end = chpt, duration = (chpt - start) / sr, edge = edge,
                stringsAsFactors = FALSE)
   })
+  if (!is.null(positions)) {
+    columns <- unique(unlist(lapply(positions, names)))
+    tables <- lapply(seq_along(tables), function(k) {
+      for (column in columns) {
+        tables[[k]][[column]] <- if (column %in% names(positions[[k]])) positions[[k]][[column]] else NA_real_
+      }
+      tables[[k]]
+    })
+  }
   out <- do.call(rbind, tables)
   rownames(out) <- NULL
   out
@@ -254,7 +291,7 @@ window_ids <- function(name, chpt) {
 #'   features.
 #' @param cores Number of cores (see \code{\link{split_and_map}()}).
 #' @param progress Optional function \code{(done, total)}.
-#' @param read_options See \code{\link{fit_shared_model}()}.
+#' @param read_options,parts See \code{\link{fit_shared_model}()}.
 #'
 #' @return A data frame with one row per segment; for
 #'   \code{compute_features_recordings()}, a first column \code{window_id}
@@ -283,12 +320,13 @@ compute_segment_features <- function(imu, chpt, sr, kinematic = TRUE, time_frequ
 #' @export
 compute_features_recordings <- function(paths, chpts, names, sr, kinematic = TRUE, time_frequency = TRUE,
                                         quaternions = TRUE, cores = 1, progress = NULL,
-                                        read_options = NULL) {
+                                        read_options = NULL, parts = NULL) {
+  parts <- .parts(parts, paths)
   keep <- which(lengths(chpts) >= 3)
   if (!length(keep)) return(NULL)
   parts <- .map_cores(keep, function(k) {
     chpt <- as.integer(chpts[[k]])
-    features <- compute_segment_features(.read(paths[k], read_options), chpt, sr, kinematic,
+    features <- compute_segment_features(.read(paths[k], read_options, parts[[k]]), chpt, sr, kinematic,
                                          time_frequency, quaternions)
     features <- cbind(window_id = window_ids(names[k], chpt), features, stringsAsFactors = FALSE)
     features <- features[-c(1, nrow(features)), , drop = FALSE]  # not the edge segments
@@ -308,7 +346,7 @@ compute_features_recordings <- function(paths, chpts, names, sr, kinematic = TRU
 #' model (\code{\link{fit_shared_model}()},
 #' \code{\link{segment_recordings}()}) and computes the features of their
 #' segments (\code{\link{compute_features_recordings}()}), the edge segments
-#' left out. The heading features are computed if every accepted recording
+#' left out, with their positions in the files. The heading features are computed if every accepted recording
 #' has quaternions. \code{sr} is the sampling rate of the files without a
 #' time column, \code{max_fill} the most missing samples filled in a row
 #' (see \code{\link{check_recordings}()}). The clusters then come from
@@ -316,7 +354,7 @@ compute_features_recordings <- function(paths, chpts, names, sr, kinematic = TRU
 #'
 #' @param folder Path of the folder.
 #' @param file_type See \code{\link{find_files}()}.
-#' @param sr,max_fill See \code{\link{check_recordings}()}.
+#' @param sr,max_fill,split See \code{\link{check_recordings}()}.
 #' @inheritParams segment_recordings
 #' @param kinematic,time_frequency Logical: the groups of features.
 #' @param verbose Logical: report the steps.
@@ -334,30 +372,34 @@ compute_features_recordings <- function(paths, chpts, names, sr, kinematic = TRU
 #'
 #' @export
 process_folder <- function(folder, file_type = c("csv", "txt", "parquet", "rds"), sr = NULL, max_fill = 5,
-                           pen = 14, min_size = 10,
+                           split = TRUE, pen = 14, min_size = 10,
                            n_points_chunk = 18000, kinematic = TRUE, time_frequency = TRUE, cores = 1,
                            verbose = TRUE) {
   say <- if (verbose) function(...) message(...) else function(...) invisible()
-  read_options <- list(sr = sr, max_fill = max_fill)
+  read_options <- list(sr = sr, max_fill = max_fill, split = split)
   table <- check_recordings(find_files(folder, file_type), folder, min_samples = 3 * min_size,
-                            sr = sr, max_fill = max_fill)
+                            sr = sr, max_fill = max_fill, split = split)
   ok <- table[table$ok, , drop = FALSE]
-  say(sprintf("%d of %d files accepted.", nrow(ok), nrow(table)))
+  split_files <- length(unique(table$path[table$part > 1]))
+  say(sprintf("%d of %d recordings accepted%s", nrow(ok), nrow(table),
+              if (split_files) sprintf(" (%d files split at long gaps).", split_files) else "."))
   for (k in which(!table$ok)) say(sprintf("  Rejected %s: %s", table$recording[k], table$problem[k]))
   if (!nrow(ok)) stop("No recording accepted.", call. = FALSE)
   rate <- common_rate(table)
   filled <- sum(ok$filled)
   if (filled) say(sprintf("%d missing samples filled (%.2f%%).", filled, 100 * filled / sum(ok$samples)))
-  model <- fit_shared_model(ok$path, read_options = read_options)
+  model <- fit_shared_model(ok$path, read_options = read_options, parts = ok$part)
   say(sprintf("Shared model: gamma = %s.", .g(model$gamma, 6)))
-  chpts <- segment_recordings(ok$path, model, pen, min_size, n_points_chunk, cores,
-                              read_options = read_options)
-  segments <- segments_table(ok$recording, chpts, rate)
+  seg <- segment_recordings(ok$path, model, pen, min_size, n_points_chunk, cores,
+                            read_options = read_options, parts = ok$part, return_positions = TRUE)
+  chpts <- seg$chpts
+  segments <- segments_table(ok$recording, chpts, rate, seg$positions)
   say(sprintf("%d segments (%d at the edges, left out).", sum(!segments$edge), sum(segments$edge)))
   features <- NULL
   if (kinematic || time_frequency) {
     features <- compute_features_recordings(ok$path, chpts, ok$recording, rate, kinematic, time_frequency,
-                                            all(ok$quaternions), cores, read_options = read_options)
+                                            all(ok$quaternions), cores, read_options = read_options,
+                                            parts = ok$part)
     say(sprintf("%d features per segment.", ncol(features) - 1L))
   }
   list(recordings = table, sr = rate, model = model, segments = segments, features = features,

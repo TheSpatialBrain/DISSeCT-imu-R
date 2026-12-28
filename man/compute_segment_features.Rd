@@ -24,7 +24,8 @@ compute_features_recordings(
   quaternions = TRUE,
   cores = 1,
   progress = NULL,
-  read_options = NULL
+  read_options = NULL,
+  parts = NULL
 )
 }
 \arguments{
@@ -44,7 +45,7 @@ recordings.}
 
 \item{progress}{Optional function \code{(done, total)}.}
 
-\item{read_options}{See \code{\link{fit_shared_model}()}.}
+\item{read_options, parts}{See \code{\link{fit_shared_model}()}.}
 }
 \value{
 A data frame with one row per segment; for

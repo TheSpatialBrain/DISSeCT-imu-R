@@ -2,33 +2,54 @@
 % Please edit documentation in R/recordings.R
 \name{fill_gaps}
 \alias{fill_gaps}
+\alias{file_positions}
 \title{Fill the Missing Samples of a Recording}
 \usage{
-fill_gaps(imu, period = NULL, max_fill = 5)
+fill_gaps(imu, period = NULL, max_fill = 5, split = FALSE)
+
+file_positions(imu, chpt)
 }
 \arguments{
-\item{imu}{Data frame with a \code{time} column (s).}
+\item{imu}{Data frame with a \code{time} column (s); for
+\code{file_positions()}, a recording from \code{\link{read_recording}()},
+with its \code{row} column (and \code{counter}, if any).}
 
 \item{period}{Sampling period (s); by default, the median time step.}
 
 \item{max_fill}{The most missing samples filled in a row.}
+
+\item{split}{Logical: start a new part at a longer gap.}
+
+\item{chpt}{Change points of the recording.}
 }
 \value{
-A list with \code{imu}, the recording filled, and \code{filled},
-  the number of samples filled.
+\code{fill_gaps()}: a list with \code{imu}, the recording filled
+  (with a \code{part} column), and \code{filled}, the number of samples
+  filled. \code{file_positions()}: a data frame with one row per segment.
 }
 \description{
 A time step of k sampling periods (rounded) means k - 1 missing samples:
 up to \code{max_fill} in a row, they are interpolated, linearly for the
 time and the signals, along the shortest rotation (slerp) for the
 quaternions (\code{qx}, \code{qy}, \code{qz}, \code{qw}, if any); the
-samples read are kept as they are. An error if the time does not always
-increase or has a longer gap. Same as \code{fill_gaps()} in the Python
+samples read are kept as they are. A \code{row} column gets -1 for the
+samples filled. At a longer gap, with \code{split}, a new part starts
+(column \code{part}, from 1); without, an error. An error too if the time
+does not always increase. Same as \code{fill_gaps()} in the Python
 implementation (whose interpolated quaternions may have the opposite
 sign: the same rotations).
+}
+\details{
+\code{file_positions()} gives the positions in the file of the segments
+of a recording (or of one part): \code{row_start} and \code{row_end}, the
+rows of the file (0-based, end excluded; a segment starting or ending on
+a sample filled takes the next sample read), and \code{counter_start} and
+\code{counter_end} (the counter of its first sample, and of its last
+sample plus 1), if the recording has a counter.
 }
 \examples{
 imu <- data.frame(time = c(0, 1, 2, 4, 5) / 100, gx = c(0, 1, 2, 4, 5))
 fill_gaps(imu)
+file_positions(data.frame(row = c(0, 1, -1, 2, 3)), c(2, 5))
 
 }

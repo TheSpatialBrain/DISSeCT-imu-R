@@ -13,7 +13,9 @@ segment_recordings(
   n_points_chunk = 18000,
   cores = 1,
   progress = NULL,
-  read_options = NULL
+  read_options = NULL,
+  parts = NULL,
+  return_positions = FALSE
 )
 
 chunk_bounds(n, n_points_chunk, min_size)
@@ -31,15 +33,21 @@ of notebook 01: 14, 10 and 18,000).}
 \item{progress}{Optional function \code{(done, total)}, called as chunks
 end.}
 
-\item{read_options}{See \code{\link{fit_shared_model}()}. The change
-points count the rows of the recordings as read, missing samples
-filled.}
+\item{read_options, parts}{See \code{\link{fit_shared_model}()}. The
+change points count the rows of the recordings as read (or of their
+part), missing samples filled.}
+
+\item{return_positions}{Logical: also return the positions of the
+segments in the files (\code{\link{file_positions}()}), for
+\code{\link{segments_table}()}.}
 
 \item{n}{Number of samples of a recording.}
 }
 \value{
 \code{segment_recordings()}: a list with one integer vector of
-  change points per recording, ending with its number of samples.
+  change points per recording, ending with its number of samples; with
+  \code{return_positions}, a list with \code{chpts} and \code{positions}
+  (a data frame per recording).
   \code{chunk_bounds()}: a matrix with columns \code{start} and
   \code{end} (0-based, end excluded).
 }

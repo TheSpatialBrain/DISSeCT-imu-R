@@ -9,6 +9,7 @@ process_folder(
   file_type = c("csv", "txt", "parquet", "rds"),
   sr = NULL,
   max_fill = 5,
+  split = TRUE,
   pen = 14,
   min_size = 10,
   n_points_chunk = 18000,
@@ -23,7 +24,7 @@ process_folder(
 
 \item{file_type}{See \code{\link{find_files}()}.}
 
-\item{sr, max_fill}{See \code{\link{check_recordings}()}.}
+\item{sr, max_fill, split}{See \code{\link{check_recordings}()}.}
 
 \item{pen, min_size, n_points_chunk}{Parameters of the detection (defaults
 of notebook 01: 14, 10 and 18,000).}
@@ -46,7 +47,7 @@ Finds the files of \code{file_type} in the folder and its subfolders
 model (\code{\link{fit_shared_model}()},
 \code{\link{segment_recordings}()}) and computes the features of their
 segments (\code{\link{compute_features_recordings}()}), the edge segments
-left out. The heading features are computed if every accepted recording
+left out, with their positions in the files. The heading features are computed if every accepted recording
 has quaternions. \code{sr} is the sampling rate of the files without a
 time column, \code{max_fill} the most missing samples filled in a row
 (see \code{\link{check_recordings}()}). The clusters then come from

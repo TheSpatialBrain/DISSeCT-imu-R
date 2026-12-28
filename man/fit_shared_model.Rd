@@ -10,7 +10,8 @@ fit_shared_model(
   n_gamma = 10000,
   seed = 0,
   progress = NULL,
-  read_options = NULL
+  read_options = NULL,
+  parts = NULL
 )
 
 zscore(X, model)
@@ -28,8 +29,12 @@ left untouched.}
 recording is read.}
 
 \item{read_options}{List of arguments of \code{\link{read_recording}()}
-(\code{sr} for recordings without a time column, \code{max_fill}), the
-same as for \code{check_recordings()}.}
+(\code{sr} for recordings without a time column, \code{max_fill},
+\code{split}), the same as for \code{check_recordings()}.}
+
+\item{parts}{The part of each recording (the \code{part} column of
+\code{check_recordings()}, for recordings split at long gaps), or
+\code{NULL} for the whole recordings.}
 
 \item{X}{Numeric matrix of the signals (columns \code{ax_G}, \code{ay_G},
 \code{az_G}, \code{gx}, \code{gy}, \code{gz}).}

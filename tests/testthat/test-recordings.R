@@ -15,7 +15,7 @@ test_that("column names are matched loosely, as in Python", {
 })
 
 expect_same_checks <- function(table, ref) {
-  for (column in c("recording", "ok", "problem", "samples", "time_from", "filled", "quaternions",
+  for (column in c("recording", "part", "ok", "problem", "samples", "time_from", "filled", "quaternions",
                    "gravity_from_quaternions")) {
     expect_equal(table[[column]], unlist(ref[[column]]), info = column)
   }
@@ -41,6 +41,7 @@ test_that("a file without time nor gravity is read as in Python, lost samples fi
   expect_equal(attr(imu, "time_from"), "counter")
   expect_equal(attr(imu, "filled"), 4L)
   expect_true(attr(imu, "gravity_from_quaternions"))
+  expect_equal(attr(imu, "parts"), 1L)
   expect_equal(names(imu), names(expected))
   others <- setdiff(names(imu), COL_QUAT)
   expect_equal(imu[, others], expected[, others], tolerance = 1e-12)
@@ -76,7 +77,7 @@ test_that("each file type is read, with its columns standardized", {
   saveRDS(as.matrix(table), file.path(folder, "matrix.rds"))
   file.copy(test_path("fixtures", "batch", "rec_a.parquet"), file.path(folder, "a.parquet"))
   expected <- standardize_recording(table)
-  expect_equal(names(expected), c("time", COL_ACC, COL_GYR, COL_ACC_G, COL_ACC_R, COL_QUAT))
+  expect_equal(names(expected), c("time", COL_ACC, COL_GYR, COL_ACC_G, COL_ACC_R, COL_QUAT, "row", "part"))
   expect_equal(expected$ax_R, table$ax - table$ax_G)
   for (name in c("a.txt", "a.dat", "a.csv", "a.rds", "list.rds", "matrix.rds")) {
     expect_equal(read_recording(file.path(folder, name)), expected, info = name)
@@ -115,4 +116,41 @@ test_that("sampling_rate rejects irregular time", {
   expect_error(sampling_rate(c(0, 0.01, 0.005)), "does not always increase")
   expect_error(sampling_rate(c(0, 0.01, 0.02, 0.05)), "gap in the time: 0.03 s at t = 0.02 s")
   expect_error(sampling_rate(1), "fewer than 2 samples")
+})
+
+
+test_that("a long gap splits a recording into parts, as in Python", {
+  path <- test_path("fixtures", "batch_checks", "gap.csv")
+  expect_error(read_recording(path, split = FALSE), "10 missing samples, at most 5 filled")
+  imu <- read_recording(path)
+  expect_equal(attr(imu, "parts"), 2L)
+  expect_equal(as.vector(table(imu$part)), c(100L, 190L))
+  two <- read_recording(path, part = 2)
+  expect_equal(nrow(two), 190L)
+  expect_equal(two$row[1], 100)
+  ref <- jsonlite::read_json(test_path("fixtures", "batch_reference.json"))$split
+  folder <- test_path("fixtures", "batch_checks")
+  checks <- check_recordings(find_files(folder, "csv"), folder, sr = 100)
+  gap <- checks[startsWith(checks$recording, "gap"), ]
+  model <- lapply(ref$model[c("mean", "std", "gamma")], unlist)
+  seg <- segment_recordings(gap$path, model, pen = 5, min_size = 10, n_points_chunk = 1000,
+                            read_options = list(sr = 100), parts = gap$part, return_positions = TRUE)
+  expect_equal(seg$chpts, lapply(ref$chpts, function(x) as.integer(unlist(x))))
+  for (k in 1:2) {
+    expect_equal(seg$positions[[k]]$row_start, unlist(ref$positions[[k]]$row_start))
+    expect_equal(seg$positions[[k]]$row_end, unlist(ref$positions[[k]]$row_end))
+  }
+  segments <- segments_table(gap$recording, seg$chpts, 100, seg$positions)
+  expect_equal(unique(segments$recording), c("gap-part1", "gap-part2"))
+  expect_equal(sum(segments$edge), 3)  # part 1 is one segment, both first and last
+})
+
+test_that("file_positions gives the rows and counter of the file, as in Python", {
+  imu <- read_recording(test_path("fixtures", "batch_checks", "counter.csv"), sr = 100)
+  ref <- jsonlite::read_json(test_path("fixtures", "batch_reference.json"))$counter_positions
+  pos <- file_positions(imu, c(50, 100, 101, 102, nrow(imu)))
+  for (column in names(ref)) expect_equal(pos[[column]], unlist(ref[[column]]), info = column)
+  small <- file_positions(data.frame(row = c(0, 1, -1, -1, 2, 3, -1, 4, 5)), c(2, 3, 7, 9))
+  expect_equal(small$row_start, c(0, 2, 2, 4))
+  expect_equal(small$row_end, c(2, 2, 4, 6))
 })
