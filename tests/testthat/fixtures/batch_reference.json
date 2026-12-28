@@ -1,0 +1,413 @@
+{
+ "match_columns": [
+  {
+   "names": [
+    "time",
+    "ax",
+    "ay",
+    "az",
+    "gx",
+    "gy",
+    "gz",
+    "aGx",
+    "aGy",
+    "aGz"
+   ],
+   "found": {
+    "time": "time",
+    "ax": "ax",
+    "ay": "ay",
+    "az": "az",
+    "gx": "gx",
+    "gy": "gy",
+    "gz": "gz",
+    "ax_G": "aGx",
+    "ay_G": "aGy",
+    "az_G": "aGz"
+   }
+  },
+  {
+   "names": [
+    "Time",
+    "AX",
+    "a_y",
+    "a-z",
+    "w_x",
+    "WY",
+    "w-z",
+    "aG_x",
+    "AG-Y",
+    "a_G_z"
+   ],
+   "found": {
+    "time": "Time",
+    "ax": "AX",
+    "ay": "a_y",
+    "az": "a-z",
+    "gx": "w_x",
+    "gy": "WY",
+    "gz": "w-z",
+    "ax_G": "aG_x",
+    "ay_G": "AG-Y",
+    "az_G": "a_G_z"
+   }
+  },
+  {
+   "names": [
+    "t",
+    "ax",
+    "ay",
+    "az",
+    "g_x",
+    "g_y",
+    "g_z",
+    "ax_G",
+    "ay-G",
+    "AZG"
+   ],
+   "found": {
+    "time": "t",
+    "ax": "ax",
+    "ay": "ay",
+    "az": "az",
+    "gx": "g_x",
+    "gy": "g_y",
+    "gz": "g_z",
+    "ax_G": "ax_G",
+    "ay_G": "ay-G",
+    "az_G": "AZG"
+   }
+  },
+  {
+   "names": [
+    "Timestamp",
+    "a x",
+    "a.y",
+    "az",
+    "gx",
+    "gy",
+    "gz",
+    "ag_x",
+    "agy",
+    "agz",
+    "quat_w",
+    "Quaternion-X",
+    "q_y",
+    "QZ",
+    "extra",
+    "q0"
+   ],
+   "found": {
+    "time": "Timestamp",
+    "ax": "a x",
+    "ay": "a.y",
+    "az": "az",
+    "gx": "gx",
+    "gy": "gy",
+    "gz": "gz",
+    "ax_G": "ag_x",
+    "ay_G": "agy",
+    "az_G": "agz",
+    "qw": "quat_w",
+    "qx": "Quaternion-X",
+    "qy": "q_y",
+    "qz": "QZ"
+   }
+  }
+ ],
+ "batch": {
+  "recordings": {
+   "recording": [
+    "rec_a",
+    "sub/rec_b"
+   ],
+   "ok": [
+    true,
+    true
+   ],
+   "samples": [
+    2400,
+    1800
+   ],
+   "duration_s": [
+    8.000000000000185,
+    6.0000000000001386
+   ],
+   "sr": [
+    299.99999999999307,
+    299.99999999999307
+   ],
+   "quaternions": [
+    true,
+    false
+   ],
+   "problem": [
+    "",
+    ""
+   ]
+  },
+  "model": {
+   "mean": [
+    -0.44567530094902424,
+    0.42738456247490947,
+    0.7727055251373122,
+    0.03955947598497876,
+    -0.020641262069058038,
+    0.01750953387794455
+   ],
+   "std": [
+    0.08114824466557213,
+    0.08476407501022565,
+    0.08872512203291094,
+    27.813439066133057,
+    27.85530684349791,
+    27.862335806152316
+   ],
+   "gamma": 0.1039313158031711,
+   "columns": [
+    "ax_G",
+    "ay_G",
+    "az_G",
+    "gx",
+    "gy",
+    "gz"
+   ],
+   "samples": 4200,
+   "recordings": 2
+  },
+  "segmentation": {
+   "pen": 14.0,
+   "min_size": 10,
+   "n_points_chunk": 1000
+  },
+  "chpts": [
+   [
+    606,
+    632,
+    659,
+    692,
+    718,
+    751,
+    782,
+    809,
+    842,
+    870,
+    900,
+    956,
+    1051,
+    1082,
+    1108,
+    1143,
+    1170,
+    1195,
+    1806,
+    1832,
+    1859,
+    1892,
+    1919,
+    1951,
+    2043,
+    2069,
+    2099,
+    2157,
+    2192,
+    2219,
+    2251,
+    2282,
+    2309,
+    2342,
+    2369,
+    2400
+   ],
+   [
+    606,
+    632,
+    659,
+    693,
+    718,
+    751,
+    782,
+    809,
+    843,
+    870,
+    901,
+    932,
+    957,
+    1050,
+    1083,
+    1109,
+    1142,
+    1170,
+    1195,
+    1800
+   ]
+  ],
+  "window_ids": [
+   "rec_a-0000000-0000606",
+   "rec_a-0000606-0000632",
+   "rec_a-0000632-0000659"
+  ],
+  "gravity_angle_median": 0.0
+ },
+ "checks": {
+  "recording": [
+   "backwards",
+   "flipped",
+   "gap",
+   "good",
+   "nan",
+   "no_time",
+   "not_g",
+   "partial_q",
+   "rate",
+   "scaled",
+   "short",
+   "two_gx",
+   "with_q"
+  ],
+  "ok": [
+   false,
+   false,
+   false,
+   true,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   true
+  ],
+  "samples": [
+   300,
+   300,
+   290,
+   300,
+   0,
+   0,
+   300,
+   0,
+   150,
+   300,
+   50,
+   0,
+   300
+  ],
+  "duration_s": [
+   null,
+   3.0000000000000027,
+   null,
+   3.0000000000000027,
+   null,
+   null,
+   3.0000000000000027,
+   null,
+   3.0000000000000027,
+   3.0000000000000027,
+   0.5000000000000004,
+   null,
+   3.0000000000000027
+  ],
+  "sr": [
+   null,
+   99.99999999999991,
+   null,
+   99.99999999999991,
+   null,
+   null,
+   99.99999999999991,
+   null,
+   49.99999999999996,
+   99.99999999999991,
+   99.99999999999991,
+   null,
+   99.99999999999991
+  ],
+  "quaternions": [
+   false,
+   true,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   true,
+   false,
+   false,
+   true
+  ],
+  "problem": [
+   "the time does not always increase",
+   "the quaternions disagree with the gravitational acceleration (median 133.6 degrees): they must rotate the head frame into the Earth frame (z up), with qw the scalar part, and come from the same attitude estimate",
+   "gap in the time: 0.11 s at t = 0.99 s (sampling period 0.01 s)",
+   "",
+   "missing or non-numeric values in: gy",
+   "missing columns: time",
+   "the gravitational acceleration is not about 1 (median norm 9.81): is it in g?",
+   "incomplete quaternions: qz missing (found qx, qy, qw)",
+   "sampling rate 50 Hz, the others 100 Hz",
+   "the quaternions are not unit quaternions (norm up to 1.01)",
+   "fewer than 100 samples",
+   "two columns match 'gx': 'gx' and 'wx'",
+   ""
+  ]
+ },
+ "chunk_bounds": {
+  "9000": [
+   [
+    0,
+    3000
+   ],
+   [
+    3000,
+    6000
+   ],
+   [
+    6000,
+    9000
+   ]
+  ],
+  "9015": [
+   [
+    0,
+    3000
+   ],
+   [
+    3000,
+    6000
+   ],
+   [
+    6000,
+    9015
+   ]
+  ],
+  "9020": [
+   [
+    0,
+    3000
+   ],
+   [
+    3000,
+    6000
+   ],
+   [
+    6000,
+    9000
+   ],
+   [
+    9000,
+    9020
+   ]
+  ],
+  "15": [
+   [
+    0,
+    15
+   ]
+  ]
+ }
+}

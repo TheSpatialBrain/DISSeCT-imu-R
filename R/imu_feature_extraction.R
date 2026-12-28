@@ -503,3 +503,58 @@ compute_feature_all <- function(imu, chpt, sr = SR, col_acc_G = COL_ACC_G, col_g
   out <- do.call(rbind, rows)
   as.data.frame(out, optional = TRUE)
 }
+
+#' Kinematic Features Without Quaternions
+#'
+#' For recordings whose attitude is known only by the gravitational
+#' acceleration: the 192 kinematic features of
+#' \code{\link{compute_feature_all}()} that need no quaternions, i.e. all
+#' but the 6 heading features (\code{HEADING_FEATURES}).
+#' \code{compute_imu_features_gravity()} gives those of
+#' \code{\link{compute_imu_features_attitude}()} for one segment: the
+#' vertical angular velocity in the Earth frame, the only one used by
+#' \code{\link{compute_gyr_earth_features}()}, is the angular velocity
+#' projected on the direction of gravity, equal to the one obtained with the
+#' quaternions. Same as \code{compute_feature_without_quaternions()} in the
+#' Python implementation.
+#'
+#' @inheritParams compute_feature_all
+#' @inheritParams segment_features
+#'
+#' @return \code{compute_feature_without_quaternions()}: a data frame with
+#'   one row per segment and 192 columns, in the order of
+#'   \code{compute_feature_all()}. \code{compute_imu_features_gravity()}: a
+#'   named numeric vector.
+#'
+#' @examples
+#' HEADING_FEATURES
+#'
+#' @export
+compute_feature_without_quaternions <- function(imu, chpt, sr = SR, col_acc_G = COL_ACC_G,
+                                                col_gyr = COL_GYR, col_acc_R = COL_ACC_R, cores = 1) {
+  chpt <- as.integer(chpt)
+  if (utils::tail(chpt, 1) != nrow(imu)) stop("The last change point must be nrow(imu).", call. = FALSE)
+  cols <- unique(c(col_gyr, col_acc_G, col_acc_R))
+  .check_columns(imu, cols)
+  M <- .as_feature_matrix(imu[, cols, drop = FALSE])
+  rows <- split_and_map(M, chpt[-length(chpt)], function(s) {
+    c(compute_imu_features_basic(s, sr = sr, col_acc_G = col_acc_G, col_gyr = col_gyr, col_acc_R = col_acc_R),
+      compute_imu_features_gravity(s, sr = sr, col_acc_G = col_acc_G, col_gyr = col_gyr))
+  }, cores = cores)
+  as.data.frame(do.call(rbind, rows), optional = TRUE)
+}
+
+#' @rdname compute_feature_without_quaternions
+#' @export
+compute_imu_features_gravity <- function(imu, sr = SR, col_acc_G = COL_ACC_G, col_gyr = COL_GYR) {
+  .check_columns(imu, c(col_acc_G, col_gyr))
+  g <- as.matrix(imu[, col_acc_G, drop = FALSE])
+  vertical <- rowSums(as.matrix(imu[, col_gyr, drop = FALSE]) * g) / sqrt(rowSums(g^2))
+  c(compute_tilt_features(g, sr = sr),
+    compute_gyr_earth_features(cbind(0, 0, vertical), sr = sr))
+}
+
+#' @rdname compute_feature_without_quaternions
+#' @export
+HEADING_FEATURES <- c("azimuth_dispersion", "azimuth_mux", "azimuth_muy", "azimuth_muz",
+                      "azimuth3d_angle", "azimuth3d_speed")

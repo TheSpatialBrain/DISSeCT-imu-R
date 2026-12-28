@@ -347,3 +347,93 @@ mean_head_angles <- function(features) {
   data.frame(mu_roll = -atan2(y, z) * 180 / pi,
              mu_pitch = -atan2(-x, sqrt(y^2 + z^2)) * 180 / pi)
 }
+
+#' The Clusters of the Article, for New Segments
+#'
+#' \code{article_model()} rebuilds the clustering of the article: the
+#' z-scores and the PCA fitted on the article's features (without its
+#' outliers), and its mixture rebuilt from the probabilities of its summary
+#' table (\code{\link{gmm_from_probabilities}()}), as in section 4 of
+#' walkthrough 3. With \code{columns}, only these features are used (for
+#' instance without the 6 \code{HEADING_FEATURES}, for recordings without
+#' quaternions): the z-scores, the PCA and the mixture are then rebuilt in
+#' that space. On the article's own segments, the rebuilt mixture gives back
+#' 99.2\% of the clusters with the 240 features, 98.3\% without the heading
+#' (in the Python implementation).
+#'
+#' \code{assign_to_article()} puts new segments in these clusters. Outliers
+#' are judged against the article's segments: \code{\link{detect_outliers}()}
+#' runs on the article's features followed by the new ones. The others are
+#' placed with the article's z-scores, PCA and mixture.
+#'
+#' Same as \code{ArticleModel} and \code{assign_to_article()} of
+#' \code{dissect.clustering} in the Python implementation.
+#'
+#' @param features \code{article_model()}: the article's features
+#'   (\code{read_example_data("features")}). \code{assign_to_article()}: the
+#'   features of the new segments (with a \code{window_id} column, kept, if
+#'   any).
+#' @param summary_table The article's summary table
+#'   (\code{read_example_data("summary_table")}), in the same order as
+#'   \code{features}.
+#' @param columns Optional: the features to use (by default, all the numeric
+#'   columns of \code{features}).
+#' @param n_components Number of PCA components (default 30, as in the
+#'   article).
+#' @param model A model from \code{article_model()}.
+#'
+#' @return \code{article_model()}: an object of class
+#'   \code{dissect_article_model}, a list with \code{features} (the matrix
+#'   of the article's features used), \code{columns}, \code{scaling},
+#'   \code{pca} and \code{gmm}. \code{assign_to_article()}: a list with
+#'   \code{summary}, laid out as the article's summary table (probabilities
+#'   \code{00} to \code{47}, \code{is_outlier}, \code{cluster}, and
+#'   \code{window_id} if given), and \code{Z}, the z-scored features (for
+#'   \code{\link{umap_embedding}()}).
+#'
+#' @examples
+#' \dontrun{
+#' model <- article_model(read_example_data("features"), read_example_data("summary_table"))
+#' result <- process_folder("my_recordings", "csv")
+#' clusters <- assign_to_article(result$features, model)
+#' table(clusters$summary$cluster)
+#' }
+#'
+#' @export
+article_model <- function(features, summary_table, columns = NULL, n_components = 30) {
+  X <- .numeric_features(features)
+  if (!is.null(columns)) X <- X[, colnames(X) %in% columns, drop = FALSE]
+  ok <- !summary_table$is_outlier
+  Z <- standardize(X[ok, , drop = FALSE])
+  scaling <- list(center = attr(Z, "center"), scale = attr(Z, "scale"))
+  Z <- standardize(X, center = scaling$center, scale = scaling$scale)
+  pca <- fit_pca(Z, n_components = n_components, subset = ok)
+  scores <- predict(pca, Z)
+  P <- as.matrix(summary_table[ok, grepl("^[0-9]+$", names(summary_table)), drop = FALSE])
+  gmm <- gmm_from_probabilities(scores[ok, , drop = FALSE], P)
+  structure(list(features = X, columns = colnames(X), scaling = scaling, pca = pca, gmm = gmm),
+            class = "dissect_article_model")
+}
+
+#' @rdname article_model
+#' @export
+assign_to_article <- function(features, model) {
+  missing <- setdiff(model$columns, names(features))
+  if (length(missing)) {
+    stop(sprintf("The clusters of the article need %d features: %d missing (%s...).",
+                 length(model$columns), length(missing), paste(utils::head(missing, 5), collapse = ", ")),
+         call. = FALSE)
+  }
+  X <- .as_feature_matrix(features[, model$columns, drop = FALSE])
+  combined <- as.data.frame(rbind(model$features, X), optional = TRUE)
+  is_outlier <- utils::tail(detect_outliers(combined), nrow(X))
+  Z <- standardize(X, center = model$scaling$center, scale = model$scaling$scale)
+  P <- predict_gmm(model$gmm, predict(model$pca, Z))
+  cluster <- max.col(P, ties.method = "first") - 1L
+  cluster[is_outlier] <- -1L
+  summary <- data.frame(P, check.names = FALSE)
+  summary$is_outlier <- is_outlier
+  summary$cluster <- cluster
+  if ("window_id" %in% names(features)) summary$window_id <- features$window_id
+  list(summary = summary, Z = Z)
+}
