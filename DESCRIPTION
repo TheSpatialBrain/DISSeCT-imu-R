@@ -1,7 +1,7 @@
 Package: dissect
 Type: Package
 Title: Decomposition of Inertial Sequences by Segmentation and Clustering in Tandem
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Romain", "Fayat", , "r.fayat@gmail.com", role = "aut",
            comment = "author of the original Python implementation"),
