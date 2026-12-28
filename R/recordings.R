@@ -6,21 +6,25 @@
 
 #' Columns of a Recording
 #'
-#' A recording is a table with one row per sample and at least these columns:
+#' A recording is a table with one row per sample and these columns:
 #' \itemize{
-#'   \item a time column, in seconds: \code{time}, \code{t} or
-#'     \code{timestamp};
+#'   \item the time, in seconds: \code{time}, \code{t} or
+#'     \code{timestamp}. Without it, the sampling rate must be given
+#'     (\code{sr}): the time is then built from a sample counter
+#'     (\code{counter}, \code{count}, \code{sample_index}, ...), which shows
+#'     the samples lost, or else from the row number;
 #'   \item the acceleration, in g: \code{ax}, \code{ay}, \code{az};
 #'   \item the angular velocity, in degrees/s: \code{gx}, \code{gy},
 #'     \code{gz} (or \code{wx}, \code{wy}, \code{wz});
 #'   \item the gravitational acceleration, in g: \code{aGx}, \code{aGy},
-#'     \code{aGz} (or \code{ax_G}, ...);
+#'     \code{aGz} (or \code{ax_G}, ...), or the quaternions;
 #'   \item optionally, the quaternions of the attitude: \code{qw}, \code{qx},
 #'     \code{qy}, \code{qz} (or \code{quat_w}, ..., \code{quaternion_w},
 #'     ...), \code{qw} being the scalar part. They rotate the frame of the
 #'     head into the Earth frame (z up): the gravitational acceleration,
 #'     normalized, is the vertical (0, 0, 1) rotated back by each quaternion.
-#'     Numbered names (\code{q0}, ...) are not accepted: some tools put the
+#'     Without gravitational acceleration columns, it is computed so, as in
+#'     the example data. Numbered names (\code{q0}, ...) are not accepted: some tools put the
 #'     scalar first, others last.
 #' }
 #'
@@ -30,17 +34,26 @@
 #' x). Other columns are ignored. The attitude must be estimated beforehand
 #' (it needs calibration data specific to the sensor and the experiment).
 #'
+#' Missing samples (a time step of k sampling periods, k > 1) are filled, up
+#' to \code{max_fill} in a row (see \code{\link{fill_gaps}()}); a longer gap
+#' is an error.
+#'
 #' \code{match_columns()} gives, for each column found, the name of the column
 #' of the file. \code{standardize_recording()} returns the table with
 #' DISSeCT's column names (\code{time}, \code{COL_ACC}, \code{COL_GYR},
 #' \code{COL_ACC_G}, \code{COL_ACC_R}, \code{COL_QUAT}), the residual
-#' acceleration (acceleration minus gravitational acceleration) added.
-#' \code{read_recording()} reads a file (see \code{\link{find_files}()} for
+#' acceleration (acceleration minus gravitational acceleration) added, and
+#' the attributes \code{time_from} (\code{"time"}, \code{"counter"} or
+#' \code{"rows"}), \code{filled} (the number of samples filled) and
+#' \code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
 #' the file types) and standardizes it.
 #'
 #' @param columns Character vector: the column names of a file.
 #' @param table A data frame.
 #' @param path Path of a file.
+#' @param sr Sampling rate (Hz), needed only for a table without a time
+#'   column.
+#' @param max_fill The most missing samples filled in a row (default 5).
 #' @param imu A data frame from \code{standardize_recording()}.
 #'
 #' @return \code{match_columns()}: a named character vector (names: DISSeCT's
@@ -74,7 +87,9 @@ match_columns <- function(columns) {
 .STANDARD <- c(.REQUIRED, COL_ACC_R, COL_QUAT)
 
 .ALIASES <- local({
-  a <- list(time = c("time", "t", "timestamp"))
+  a <- list(time = c("time", "t", "timestamp"),
+            counter = c("counter", "count", "samplecounter", "sampleindex", "samplenumber",
+                        "imucounter", "framecounter"))
   for (axis in c("x", "y", "z")) {
     a[[paste0("a", axis)]] <- paste0("a", axis)
     a[[paste0("g", axis)]] <- paste0(c("g", "w"), axis)
@@ -87,6 +102,7 @@ match_columns <- function(columns) {
 })
 
 .MAX_GAP <- 1.5            # a time step longer than this many sampling periods is a gap
+.MAX_FILL <- 5             # missing samples filled in a row, by default
 .MAX_RATE_SPREAD <- 0.01   # sampling rates may differ by 1% from the median rate
 .MAX_QUAT_NORM_ERROR <- 1e-3
 .MAX_GRAVITY_ANGLE <- 5    # degrees: median angle allowed between aG and the quaternions' vertical
@@ -170,10 +186,8 @@ find_files <- function(folder, file_type = c("csv", "txt", "parquet", "rds")) {
 
 #' @rdname recording_columns
 #' @export
-standardize_recording <- function(table) {
+standardize_recording <- function(table, sr = NULL, max_fill = 5) {
   found <- match_columns(names(table))
-  missing <- setdiff(.REQUIRED, names(found))
-  if (length(missing)) .recording_error(paste("missing columns:", paste(missing, collapse = ", ")))
   some <- intersect(COL_QUAT, names(found))
   quaternions <- length(some) == 4
   if (length(some) && !quaternions) {
@@ -182,19 +196,143 @@ standardize_recording <- function(table) {
                              paste(absent, collapse = ", "),
                              paste(found[some], collapse = ", ")))
   }
-  columns <- c(.REQUIRED, if (quaternions) COL_QUAT)
+  missing <- character(0)
+  time_from <- NULL
+  if ("time" %in% names(found)) {
+    time_from <- "time"
+  } else if (is.null(sr)) {
+    missing <- "time (or give the sampling rate)"
+  } else {
+    time_from <- if ("counter" %in% names(found)) "counter" else "rows"
+  }
+  missing <- c(missing, setdiff(c(COL_ACC, COL_GYR), names(found)))
+  gravity <- all(COL_ACC_G %in% names(found))
+  if (!gravity && !quaternions) {
+    missing <- c(missing, paste(paste(setdiff(COL_ACC_G, names(found)), collapse = ", "),
+                                "(or the quaternions)"))
+  }
+  if (length(missing)) .recording_error(paste("missing columns:", paste(missing, collapse = ", ")))
+  columns <- c(switch(time_from, time = "time", counter = "counter", rows = NULL),
+               COL_ACC, COL_GYR, if (gravity) COL_ACC_G, if (quaternions) COL_QUAT)
   out <- lapply(columns, function(name) suppressWarnings(as.numeric(table[[found[[name]]]])))
   names(out) <- columns
   out <- as.data.frame(out, check.names = FALSE)
   bad <- columns[vapply(out, anyNA, logical(1))]
   if (length(bad)) .recording_error(paste("missing or non-numeric values in:", paste(bad, collapse = ", ")))
+  time <- switch(time_from,
+                 time = out$time,
+                 counter = (out$counter - out$counter[1]) / sr,
+                 rows = (seq_len(nrow(out)) - 1) / sr)
+  out <- cbind(time = time, out[, setdiff(names(out), c("time", "counter")), drop = FALSE])
+  filled <- fill_gaps(out, if (time_from == "time") NULL else 1 / sr, max_fill)
+  out <- filled$imu
+  if (!gravity) {
+    q <- as.matrix(out[, COL_QUAT])
+    vertical <- .vertical_in_head(q)
+    for (i in 1:3) out[[COL_ACC_G[i]]] <- vertical[, i]
+  }
   for (i in 1:3) out[[COL_ACC_R[i]]] <- out[[COL_ACC[i]]] - out[[COL_ACC_G[i]]]
-  out[, intersect(.STANDARD, names(out)), drop = FALSE]
+  out <- out[, intersect(.STANDARD, names(out)), drop = FALSE]
+  attr(out, "time_from") <- time_from
+  attr(out, "filled") <- filled$filled
+  attr(out, "gravity_from_quaternions") <- !gravity
+  out
 }
 
 #' @rdname recording_columns
 #' @export
-read_recording <- function(path) standardize_recording(.read_table(path))
+read_recording <- function(path, sr = NULL, max_fill = 5) {
+  standardize_recording(.read_table(path), sr = sr, max_fill = max_fill)
+}
+
+# The vertical (0, 0, 1) rotated back by quaternions (x, y, z, w): the third
+# row of their rotation matrices (normalized first, as SciPy's Rotation)
+.vertical_in_head <- function(q) {
+  q <- q / sqrt(rowSums(q^2))
+  x <- q[, 1]
+  y <- q[, 2]
+  z <- q[, 3]
+  w <- q[, 4]
+  cbind(2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x^2 + y^2))
+}
+
+#' Fill the Missing Samples of a Recording
+#'
+#' A time step of k sampling periods (rounded) means k - 1 missing samples:
+#' up to \code{max_fill} in a row, they are interpolated, linearly for the
+#' time and the signals, along the shortest rotation (slerp) for the
+#' quaternions (\code{qx}, \code{qy}, \code{qz}, \code{qw}, if any); the
+#' samples read are kept as they are. An error if the time does not always
+#' increase or has a longer gap. Same as \code{fill_gaps()} in the Python
+#' implementation (whose interpolated quaternions may have the opposite
+#' sign: the same rotations).
+#'
+#' @param imu Data frame with a \code{time} column (s).
+#' @param period Sampling period (s); by default, the median time step.
+#' @param max_fill The most missing samples filled in a row.
+#'
+#' @return A list with \code{imu}, the recording filled, and \code{filled},
+#'   the number of samples filled.
+#'
+#' @examples
+#' imu <- data.frame(time = c(0, 1, 2, 4, 5) / 100, gx = c(0, 1, 2, 4, 5))
+#' fill_gaps(imu)
+#'
+#' @export
+fill_gaps <- function(imu, period = NULL, max_fill = 5) {
+  time <- as.numeric(imu$time)
+  if (length(time) < 2) .recording_error("fewer than 2 samples")
+  step <- diff(time)
+  if (any(step <= 0)) .recording_error("the time does not always increase")
+  if (is.null(period)) period <- stats::median(step)
+  k <- pmax(as.integer(round(step / period)), 1L)  # round half to even, as NumPy's rint
+  if (max(k) - 1L > max_fill) {
+    i <- which.max(k)
+    .recording_error(sprintf(paste("gap in the time: %s s at t = %s s (sampling period %s s,",
+                                   "%d missing samples, at most %d filled)"),
+                             .g(step[i]), .g(time[i]), .g(period), k[i] - 1L, as.integer(max_fill)))
+  }
+  filled <- sum(k - 1L)
+  if (filled == 0) return(list(imu = imu, filled = 0L))
+  known <- c(0L, cumsum(k))
+  grid <- seq(0L, known[length(known)])
+  out <- imu[rep(1L, length(grid)), , drop = FALSE]
+  rownames(out) <- NULL
+  for (column in setdiff(names(imu), COL_QUAT)) {
+    out[[column]] <- stats::approx(known, as.numeric(imu[[column]]), xout = grid)$y
+  }
+  if (has_quaternions(imu)) {
+    q <- as.matrix(imu[, COL_QUAT])
+    Q <- matrix(NA_real_, length(grid), 4)
+    Q[known + 1L, ] <- q
+    gaps <- which(k > 1L)
+    for (g in gaps) {
+      q0 <- q[g, ]
+      q1 <- q[g + 1L, ]
+      f <- seq_len(k[g] - 1L) / k[g]
+      Q[known[g] + 1L + seq_along(f), ] <- .slerp(q0, q1, f)
+    }
+    for (i in 1:4) out[[COL_QUAT[i]]] <- Q[, i]
+  }
+  list(imu = out, filled = as.integer(filled))
+}
+
+# Quaternions between q0 and q1 (x, y, z, w), at the fractions f, along the
+# shortest rotation
+.slerp <- function(q0, q1, f) {
+  d <- sum(q0 * q1)
+  if (d < 0) {
+    q1 <- -q1
+    d <- -d
+  }
+  if (d > 1 - 1e-12) {
+    Q <- outer(1 - f, q0) + outer(f, q1)
+  } else {
+    theta <- acos(min(d, 1))
+    Q <- outer(sin((1 - f) * theta) / sin(theta), q0) + outer(sin(f * theta) / sin(theta), q1)
+  }
+  Q / sqrt(rowSums(Q^2))
+}
 
 #' @rdname recording_columns
 #' @export
@@ -244,13 +382,7 @@ gravity_angle <- function(imu, n_max = 100000) {
   step <- max(1L, nrow(imu) %/% n_max)
   rows <- seq(1L, nrow(imu), by = step)
   q <- as.matrix(imu[rows, COL_QUAT, drop = FALSE])  # x, y, z, w
-  x <- q[, 1]
-  y <- q[, 2]
-  z <- q[, 3]
-  w <- q[, 4]
-  # The vertical rotated back: the transpose of the rotation matrix applied
-  # to (0, 0, 1), i.e. its third row
-  vertical <- cbind(2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x^2 + y^2))
+  vertical <- .vertical_in_head(q)
   g <- as.matrix(imu[rows, COL_ACC_G, drop = FALSE])
   cosine <- rowSums(vertical * g) / sqrt(rowSums(g^2))
   acos(pmin(pmax(cosine, -1), 1)) * 180 / pi
@@ -276,12 +408,16 @@ check_quaternions <- function(imu) {
 }
 
 # The checks of one file: a one-row data frame
-.describe <- function(path, recording) {
+.describe <- function(path, recording, sr = NULL, max_fill = 5) {
   row <- list(recording = recording, path = path, ok = FALSE, samples = 0L, duration_s = NA_real_,
-              sr = NA_real_, quaternions = FALSE, problem = "")
+              sr = NA_real_, time_from = "", filled = 0L, quaternions = FALSE,
+              gravity_from_quaternions = FALSE, problem = "")
   result <- tryCatch({
-    imu <- read_recording(path)
+    imu <- read_recording(path, sr = sr, max_fill = max_fill)
     row$samples <- nrow(imu)
+    row$time_from <- attr(imu, "time_from")
+    row$filled <- attr(imu, "filled")
+    row$gravity_from_quaternions <- attr(imu, "gravity_from_quaternions")
     row$sr <- sampling_rate(imu$time)
     row$quaternions <- has_quaternions(imu)
     row$duration_s <- nrow(imu) / row$sr
@@ -320,11 +456,15 @@ check_quaternions <- function(imu) {
 #' @param min_samples Minimum number of samples.
 #' @param progress Optional function \code{(done, total)}, called after each
 #'   file.
+#' @param sr Sampling rate (Hz) of the files without a time column.
+#' @param max_fill The most missing samples filled in a row (default 5).
 #' @param table A data frame from \code{check_recordings()}.
 #'
 #' @return \code{check_recordings()}: a data frame with columns
 #'   \code{recording}, \code{path}, \code{ok}, \code{samples},
-#'   \code{duration_s}, \code{sr} (Hz), \code{quaternions} and
+#'   \code{duration_s}, \code{sr} (Hz), \code{time_from} (\code{"time"},
+#'   \code{"counter"} or \code{"rows"}), \code{filled} (samples filled),
+#'   \code{quaternions}, \code{gravity_from_quaternions} and
 #'   \code{problem}. \code{common_rate()}: the sampling rate of the accepted
 #'   recordings (their median).
 #'
@@ -332,21 +472,24 @@ check_quaternions <- function(imu) {
 #' \dontrun{
 #' table <- check_recordings(find_files("my_recordings", "csv"), "my_recordings")
 #' table[!table$ok, c("recording", "problem")]
+#' # files without a time column, recorded at 300 Hz
+#' table <- check_recordings(find_files("my_recordings", "csv"), "my_recordings", sr = 300)
 #' }
 #'
 #' @export
-check_recordings <- function(paths, folder, min_samples = 100, progress = NULL) {
+check_recordings <- function(paths, folder, min_samples = 100, progress = NULL, sr = NULL, max_fill = 5) {
   root <- normalizePath(folder, winslash = "/")
   rows <- vector("list", length(paths))
   for (i in seq_along(paths)) {
     full <- normalizePath(paths[i], winslash = "/")
     relative <- if (startsWith(full, paste0(root, "/"))) substring(full, nchar(root) + 2) else basename(full)
-    rows[[i]] <- .describe(paths[i], tools::file_path_sans_ext(relative))
+    rows[[i]] <- .describe(paths[i], tools::file_path_sans_ext(relative), sr = sr, max_fill = max_fill)
     if (!is.null(progress)) progress(i, length(paths))
   }
   table <- if (length(rows)) do.call(rbind, rows) else
     data.frame(recording = character(0), path = character(0), ok = logical(0), samples = integer(0),
-               duration_s = numeric(0), sr = numeric(0), quaternions = logical(0),
+               duration_s = numeric(0), sr = numeric(0), time_from = character(0), filled = integer(0),
+               quaternions = logical(0), gravity_from_quaternions = logical(0),
                problem = character(0), stringsAsFactors = FALSE)
   short <- table$ok & table$samples < min_samples
   table$problem[short] <- sprintf("fewer than %d samples", as.integer(min_samples))

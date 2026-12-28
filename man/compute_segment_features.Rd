@@ -23,7 +23,8 @@ compute_features_recordings(
   time_frequency = TRUE,
   quaternions = TRUE,
   cores = 1,
-  progress = NULL
+  progress = NULL,
+  read_options = NULL
 )
 }
 \arguments{
@@ -42,6 +43,8 @@ recordings.}
 \item{cores}{Number of cores (see \code{\link{split_and_map}()}).}
 
 \item{progress}{Optional function \code{(done, total)}.}
+
+\item{read_options}{See \code{\link{fit_shared_model}()}.}
 }
 \value{
 A data frame with one row per segment; for

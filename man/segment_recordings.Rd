@@ -12,7 +12,8 @@ segment_recordings(
   min_size = 10,
   n_points_chunk = 18000,
   cores = 1,
-  progress = NULL
+  progress = NULL,
+  read_options = NULL
 )
 
 chunk_bounds(n, n_points_chunk, min_size)
@@ -29,6 +30,10 @@ of notebook 01: 14, 10 and 18,000).}
 
 \item{progress}{Optional function \code{(done, total)}, called as chunks
 end.}
+
+\item{read_options}{See \code{\link{fit_shared_model}()}. The change
+points count the rows of the recordings as read, missing samples
+filled.}
 
 \item{n}{Number of samples of a recording.}
 }

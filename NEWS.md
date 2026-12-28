@@ -7,6 +7,7 @@ Adds the processing of a batch of recordings, for new data, as `dissect.recordin
 * `compute_feature_without_quaternions()` and `compute_imu_features_gravity()`: the 192 kinematic features that need no quaternions, the same as those of `compute_feature_all()`; `HEADING_FEATURES`, the 6 that need them.
 * `article_model()` and `assign_to_article()`: put new segments in the clusters of the article, its mixture rebuilt in the space of the features available.
 * Walkthrough 6: a batch of recordings.
+* Recordings without a time column (such as those of the EBRAINS dataset of the article, 10.25493/8ATR-V87, which have a sample counter): with the sampling rate given (`sr`), the time is built from a counter column or from the row number. Missing samples are filled, up to `max_fill` in a row (5 by default: `fill_gaps()`, linear interpolation, slerp for the quaternions); longer gaps reject the file. Without gravitational acceleration columns, it is computed from the quaternions. `check_recordings()` gives `time_from`, `filled` and `gravity_from_quaternions`; `process_folder()` and the batch functions take `sr` and `max_fill` (`read_options`).
 * Tests against the Python implementation (`dev/make_batch_reference.py`): the same checks and messages, model, change points and features.
 
 # dissect 0.1.0 (2026-12-22)
