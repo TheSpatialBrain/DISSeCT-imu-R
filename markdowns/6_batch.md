@@ -28,18 +28,28 @@ The EBRAINS files have a counter, the accelerometer, the gyroscope and the quate
 
 ## 1. Downloading the recordings
 
-The 32 CSV files (1.6 GB) are downloaded once from the EBRAINS data proxy into the cache folder of the package, and checked against the sizes of the listing. To try on fewer recordings, set `recordings` to a vector of names, such as `"20211222_AM-RF011-00"`.
+The 32 CSV files (1.6 GB) are downloaded once from the EBRAINS data proxy into the cache folder of the package, and checked against the sizes of the listing. To run on part of the dataset, set `percent`: that share of the recordings is picked at random (reproducibly, with `seed`), downloaded and analysed; for instance `percent <- 25` picks 8 recordings, and the walkthrough then takes about a quarter of the time. R's random generator is not NumPy's, so the recordings picked differ from those of the notebook for the same seed. Or set `recordings` to a vector of names, such as `"20211222_AM-RF011-00"`.
 
 ```R
 library(dissect)
 bucket <- "https://data-proxy.ebrains.eu/api/v1/buckets/d-07cc3f2e-a924-4054-afa2-c3ca85c6f195"
-recordings <- NULL  # all of them; or a vector of names
+percent <- 100     # share of the recordings used, picked at random (100: all of them)
+seed <- 0          # seed of the random pick
+recordings <- NULL # or a vector of names (then percent is not used)
 folder <- file.path(tools::R_user_dir("dissect", "cache"), "ebrains")
 dir.create(folder, recursive = TRUE, showWarnings = FALSE)
 
 listing <- jsonlite::fromJSON(paste0(bucket, "?prefix=data/IMU/&limit=1000"))$objects
 listing <- listing[endsWith(listing$name, ".csv"), ]
-if (!is.null(recordings)) listing <- listing[tools::file_path_sans_ext(basename(listing$name)) %in% recordings, ]
+if (!is.null(recordings)) {
+  listing <- listing[tools::file_path_sans_ext(basename(listing$name)) %in% recordings, ]
+} else if (percent < 100) {
+  set.seed(seed)
+  listing <- listing[sort(sample(nrow(listing), max(1, round(nrow(listing) * percent / 100)))), ]
+  message(percent, "% of the recordings, picked at random: ",
+          paste(tools::file_path_sans_ext(basename(listing$name)), collapse = ", "))
+}
+selected <- tools::file_path_sans_ext(basename(listing$name))
 options(timeout = 3600)
 for (k in seq_len(nrow(listing))) {
   path <- file.path(folder, basename(listing$name[k]))
@@ -73,7 +83,7 @@ utils::read.csv(file.path(folder, basename(listing$name[1])), nrows = 3)
 
 ```R
 paths <- find_files(folder, "csv")
-if (!is.null(recordings)) paths <- paths[tools::file_path_sans_ext(basename(paths)) %in% recordings]
+paths <- paths[tools::file_path_sans_ext(basename(paths)) %in% selected]  # the recordings picked above
 read_options <- list(sr = 300, max_fill = 5)
 checks <- check_recordings(paths, folder, sr = 300, max_fill = 5)
 checks[, c("recording", "part", "ok", "samples", "duration_s", "time_from", "filled", "gravity_from_quaternions")]
@@ -245,10 +255,11 @@ The article's segments are named after their rows in the file: `<recording>-<sta
 named <- segments[match(s$window_id, segments$window_id), ]
 as_article <- sprintf("%s-%07d-%07d", sub("-part[0-9]+$", "", named$recording),
                       as.integer(named$row_start), as.integer(named$row_end))
-both <- as_article %in% article$window_id
-same <- mean(s$cluster[both] == article$cluster[match(as_article[both], article$window_id)])
+picked <- article[sub("-[0-9]+-[0-9]+$", "", article$window_id) %in% selected, ]  # of the recordings picked
+both <- as_article %in% picked$window_id
+same <- mean(s$cluster[both] == picked$cluster[match(as_article[both], picked$window_id)])
 sprintf("%d segments here, %d in the article; %d with the article's boundaries (%.1f%% of the article's): %.1f%% in the same cluster",
-        nrow(s), nrow(article), sum(both), 100 * sum(both) / nrow(article), 100 * same)
+        nrow(s), nrow(picked), sum(both), 100 * sum(both) / nrow(picked), 100 * same)
 ```
 
 ``` console
