@@ -1,6 +1,6 @@
-# dissect (development version)
+# dissect 0.2.0 (2026-12-28)
 
-Adds the processing of a batch of recordings, for new data, as `dissect.recordings` and `dissect.batch` in the Python implementation. Results of the existing functions are unchanged.
+Adds the processing of a batch of recordings, for new data, such as the dataset of the article on EBRAINS (walkthrough 6), as `dissect.recordings` and `dissect.batch` in the Python implementation. Results of the existing functions are unchanged.
 
 * **Recordings**: `find_files()` finds the files of a folder and its subfolders (CSV, text, Parquet, `.rds`); `match_columns()`, `standardize_recording()` and `read_recording()` match their column names loosely (time; acceleration; angular velocity `g` or `w`; gravitational acceleration `aG` or `_G`; optional quaternions `q`, `quat`, `quaternion`); `check_recordings()` checks each file: columns, missing values, a time that increases without gaps (`sampling_rate()`), a sampling rate common to all the files (`common_rate()`), a gravitational acceleration in g, quaternions complete, of unit norm and agreeing with the gravitational acceleration (`check_quaternions()`, `gravity_angle()`). The attitude is estimated beforehand.
 * **Batch**: one segmentation model for all the recordings (`fit_shared_model()`, `zscore()`); change point detection of the chunks of all the recordings together (`segment_recordings()`, `chunk_bounds()`: a last chunk too short for two segments is joined to the previous one); the first and last segments of each recording marked `edge` (`segments_table()`, `window_ids()`) and left out of the features (`compute_features_recordings()`, `compute_segment_features()`); `process_folder()` runs it all.
