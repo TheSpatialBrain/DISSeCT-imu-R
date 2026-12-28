@@ -25,11 +25,11 @@ Seven walkthroughs, in [`markdowns/`](markdowns), go through the pipeline on the
 3. [Clustering](markdowns/3_clustering.md): outliers, PCA, Gaussian mixture, UMAP, and the clusters of the article.
 4. [Skeletons in 3D](markdowns/4_plot_skeleton.md): the pose of the rat, from videos.
 5. [Tilt and heading on the sphere](markdowns/5_polar_plot.md): one segment in 3D and on a map of the sphere.
-6. [A batch of recordings](markdowns/6_batch.md): your own recordings, a folder of files checked, segmented with one model, described and put in the clusters of the article.
+6. [A batch of recordings](markdowns/6_batch.md): the whole dataset of the article, downloaded from [EBRAINS](https://doi.org/10.25493/8ATR-V87) (1.6 GB): a folder of files checked, segmented with one model, described and put in the clusters of the article.
 
 ## Your own recordings
 
-To run DISSeCT on a folder of your recordings, see [walkthrough 6](markdowns/6_batch.md). In short, each file (CSV, text, Parquet or `.rds`, in the folder or its subfolders) is a table with one row per sample and the columns `time` (s), `ax`, `ay`, `az` (g), `gx`, `gy`, `gz` (degrees/s, or `wx`...), `aGx`, `aGy`, `aGz` (the gravitational acceleration, in g, or `ax_G`...) and optionally the quaternions `qw`, `qx`, `qy`, `qz` (the gravitational acceleration is computed from them if its columns are missing). Without a time column, give the sampling rate (`sr = 300`): the time is then built from a sample counter (`counter`...) or the row number. Missing samples are filled, up to 5 in a row (`max_fill`). The attitude is estimated beforehand (walkthrough 0). Then:
+To run DISSeCT on a folder of your recordings, see [walkthrough 6](markdowns/6_batch.md). In short, each file (CSV, text, Parquet or `.rds`, in the folder or its subfolders) is a table with one row per sample and the columns `time` (s), `ax`, `ay`, `az` (g), `gx`, `gy`, `gz` (degrees/s, or `wx`...), `aGx`, `aGy`, `aGz` (the gravitational acceleration, in g, or `ax_G`...) and optionally the quaternions `qw`, `qx`, `qy`, `qz` (the gravitational acceleration is computed from them if its columns are missing). Without a time column, give the sampling rate (`sr = 300`): the time is then built from a sample counter (`counter`...) or the row number. Missing samples are filled, up to 5 in a row (`max_fill`); at a longer gap, the recording is split into parts. The segments table gives the rows of each segment in its file, and its counter. The attitude is estimated beforehand (walkthrough 0). Then:
 
 ```r
 result <- process_folder("my_recordings", "csv", cores = 4)  # sr = 300 if no time column

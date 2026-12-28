@@ -11,7 +11,8 @@ check_recordings(
   min_samples = 100,
   progress = NULL,
   sr = NULL,
-  max_fill = 5
+  max_fill = 5,
+  split = TRUE
 )
 
 common_rate(table)
@@ -32,11 +33,16 @@ file.}
 
 \item{max_fill}{The most missing samples filled in a row (default 5).}
 
+\item{split}{Logical: split a recording with a longer gap into parts, one
+row each (\code{<recording>-part1}, ...), checked separately (default
+\code{TRUE}); otherwise the file is rejected.}
+
 \item{table}{A data frame from \code{check_recordings()}.}
 }
 \value{
 \code{check_recordings()}: a data frame with columns
-  \code{recording}, \code{path}, \code{ok}, \code{samples},
+  \code{recording} (with the part if there are several), \code{path},
+  \code{part} (from 1), \code{ok}, \code{samples},
   \code{duration_s}, \code{sr} (Hz), \code{time_from} (\code{"time"},
   \code{"counter"} or \code{"rows"}), \code{filled} (samples filled),
   \code{quaternions}, \code{gravity_from_quaternions} and

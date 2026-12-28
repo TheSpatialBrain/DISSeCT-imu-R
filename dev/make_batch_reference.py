@@ -16,7 +16,9 @@ Writes, in the fixtures folder:
   (a counter with lost samples, quaternions, no time and no gravitational
   acceleration) and a file with lost samples to fill;
 - batch_counter_read.csv.gz: that EBRAINS-like file as read (sr = 100),
-  missing samples filled and gravitational acceleration computed;
+  missing samples filled and gravitational acceleration computed, and the
+  positions in the file of a few segments of it; and the segments of
+  gap.csv, split at its gap, with their positions in the file;
 - batch_reference.json: the column matching of a few spellings, the checks
   of both folders, the shared model (gamma on all the samples, so that it
   does not depend on the random generator), the change points, the window
@@ -91,6 +93,14 @@ check_table = rec.check_recordings(rec.find_files(checks, "csv"), checks)
 check_table_sr = rec.check_recordings(rec.find_files(checks, "csv"), checks, sr=100)
 counter_read = rec.read_recording(checks / "counter.csv", sr=100)
 counter_read.to_csv(out / "batch_counter_read.csv.gz", index=False, float_format="%.17g")
+# A recording split at a long gap (gap.csv: 10 samples lost), its segments and their positions
+gap = check_table_sr[check_table_sr.recording.str.startswith("gap")]
+gap_paths, gap_parts = gap.path.tolist(), gap.part.tolist()
+gap_model = batch.fit_shared_model(gap_paths, n_gamma=10**6, read_options={"sr": 100}, parts=gap_parts)
+gap_chpts, gap_positions = batch.segment_recordings(
+    gap_paths, gap_model, pen=5.0, min_size=10, n_points_chunk=1000, n_jobs=1,
+    read_options={"sr": 100}, parts=gap_parts, return_positions=True)
+counter_positions = rec.file_positions(counter_read, [50, 100, 101, 102, len(counter_read)])
 
 spellings = [
     ["time", "ax", "ay", "az", "gx", "gy", "gz", "aGx", "aGy", "aGz"],
@@ -113,6 +123,9 @@ reference = {
     "checks": check_table.drop(columns="path").replace({np.nan: None}).to_dict("list"),
     "checks_sr": check_table_sr.drop(columns="path").replace({np.nan: None}).to_dict("list"),
     "chunk_bounds": {f"{n}": batch.chunk_bounds(n, 3000, 10) for n in (9000, 9015, 9020, 15)},
+    "split": {"model": gap_model, "chpts": [c.tolist() for c in gap_chpts],
+              "positions": [p.to_dict("list") for p in gap_positions]},
+    "counter_positions": counter_positions.astype(float).to_dict("list"),
 }
 (out / "batch_reference.json").write_text(json.dumps(reference, indent=1) + "\n")
 print(table.drop(columns="path"))

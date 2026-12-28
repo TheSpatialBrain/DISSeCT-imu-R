@@ -101,6 +101,9 @@ test_that("process_folder runs it all", {
   result <- process_folder(folder, "parquet", n_points_chunk = 1000, time_frequency = FALSE,
                            verbose = FALSE)
   expect_equal(result$recordings$ok, c(FALSE, TRUE, TRUE))
+  expect_equal(result$read_options, list(sr = NULL, max_fill = 5, split = TRUE))
+  expect_true(all(c("row_start", "row_end") %in% names(result$segments)))
+  expect_equal(result$segments$row_start, result$segments$iloc_start)  # nothing filled
   expect_equal(result$sr, 300, tolerance = 1e-9)
   expect_equal(unique(result$segments$recording), c("rec_a", "sub/rec_b"))
   expect_equal(ncol(result$features), 193)  # rec_b has no quaternions: no heading

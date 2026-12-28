@@ -10,9 +10,9 @@
 \usage{
 match_columns(columns)
 
-standardize_recording(table, sr = NULL, max_fill = 5)
+standardize_recording(table, sr = NULL, max_fill = 5, split = TRUE)
 
-read_recording(path, sr = NULL, max_fill = 5)
+read_recording(path, sr = NULL, max_fill = 5, split = TRUE, part = NULL)
 
 has_quaternions(imu)
 }
@@ -26,7 +26,13 @@ column.}
 
 \item{max_fill}{The most missing samples filled in a row (default 5).}
 
+\item{split}{Logical: split the recording into parts at longer gaps
+(default \code{TRUE}); otherwise a longer gap is an error.}
+
 \item{path}{Path of a file.}
+
+\item{part}{\code{read_recording()}: only this part (from 1), or
+\code{NULL} for the whole recording.}
 
 \item{imu}{A data frame from \code{standardize_recording()}.}
 }
@@ -66,17 +72,23 @@ x). Other columns are ignored. The attitude must be estimated beforehand
 (it needs calibration data specific to the sensor and the experiment).
 
 Missing samples (a time step of k sampling periods, k > 1) are filled, up
-to \code{max_fill} in a row (see \code{\link{fill_gaps}()}); a longer gap
-is an error.
+to \code{max_fill} in a row (see \code{\link{fill_gaps}()}). At a longer
+gap, the recording is split into parts (column \code{part}, from 1),
+which are segmented separately: nothing is invented across the gap (with
+\code{split = FALSE}, it is an error instead). The column \code{row}
+keeps the row of each sample in the file (-1 for the samples filled), and
+\code{counter} the sample counter, if any, so that segments can be traced
+back to the file (\code{\link{file_positions}()}).
 
 \code{match_columns()} gives, for each column found, the name of the column
 of the file. \code{standardize_recording()} returns the table with
 DISSeCT's column names (\code{time}, \code{COL_ACC}, \code{COL_GYR},
 \code{COL_ACC_G}, \code{COL_ACC_R}, \code{COL_QUAT}), the residual
 acceleration (acceleration minus gravitational acceleration) added, and
-the attributes \code{time_from} (\code{"time"}, \code{"counter"} or
-\code{"rows"}), \code{filled} (the number of samples filled) and
-\code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
+the columns \code{row}, \code{counter} (if any) and \code{part}, and the
+attributes \code{time_from} (\code{"time"}, \code{"counter"} or
+\code{"rows"}), \code{filled} (the number of samples filled),
+\code{parts} and \code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
 the file types) and standardizes it.
 }
 \examples{

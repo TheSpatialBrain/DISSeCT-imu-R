@@ -35,17 +35,23 @@
 #' (it needs calibration data specific to the sensor and the experiment).
 #'
 #' Missing samples (a time step of k sampling periods, k > 1) are filled, up
-#' to \code{max_fill} in a row (see \code{\link{fill_gaps}()}); a longer gap
-#' is an error.
+#' to \code{max_fill} in a row (see \code{\link{fill_gaps}()}). At a longer
+#' gap, the recording is split into parts (column \code{part}, from 1),
+#' which are segmented separately: nothing is invented across the gap (with
+#' \code{split = FALSE}, it is an error instead). The column \code{row}
+#' keeps the row of each sample in the file (-1 for the samples filled), and
+#' \code{counter} the sample counter, if any, so that segments can be traced
+#' back to the file (\code{\link{file_positions}()}).
 #'
 #' \code{match_columns()} gives, for each column found, the name of the column
 #' of the file. \code{standardize_recording()} returns the table with
 #' DISSeCT's column names (\code{time}, \code{COL_ACC}, \code{COL_GYR},
 #' \code{COL_ACC_G}, \code{COL_ACC_R}, \code{COL_QUAT}), the residual
 #' acceleration (acceleration minus gravitational acceleration) added, and
-#' the attributes \code{time_from} (\code{"time"}, \code{"counter"} or
-#' \code{"rows"}), \code{filled} (the number of samples filled) and
-#' \code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
+#' the columns \code{row}, \code{counter} (if any) and \code{part}, and the
+#' attributes \code{time_from} (\code{"time"}, \code{"counter"} or
+#' \code{"rows"}), \code{filled} (the number of samples filled),
+#' \code{parts} and \code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
 #' the file types) and standardizes it.
 #'
 #' @param columns Character vector: the column names of a file.
@@ -54,6 +60,10 @@
 #' @param sr Sampling rate (Hz), needed only for a table without a time
 #'   column.
 #' @param max_fill The most missing samples filled in a row (default 5).
+#' @param split Logical: split the recording into parts at longer gaps
+#'   (default \code{TRUE}); otherwise a longer gap is an error.
+#' @param part \code{read_recording()}: only this part (from 1), or
+#'   \code{NULL} for the whole recording.
 #' @param imu A data frame from \code{standardize_recording()}.
 #'
 #' @return \code{match_columns()}: a named character vector (names: DISSeCT's
@@ -84,7 +94,7 @@ match_columns <- function(columns) {
 
 .TIME <- "time"
 .REQUIRED <- c("time", COL_ACC, COL_GYR, COL_ACC_G)
-.STANDARD <- c(.REQUIRED, COL_ACC_R, COL_QUAT)
+.STANDARD <- c(.REQUIRED, COL_ACC_R, COL_QUAT, "row", "counter", "part")
 
 .ALIASES <- local({
   a <- list(time = c("time", "t", "timestamp"),
@@ -186,7 +196,7 @@ find_files <- function(folder, file_type = c("csv", "txt", "parquet", "rds")) {
 
 #' @rdname recording_columns
 #' @export
-standardize_recording <- function(table, sr = NULL, max_fill = 5) {
+standardize_recording <- function(table, sr = NULL, max_fill = 5, split = TRUE) {
   found <- match_columns(names(table))
   some <- intersect(COL_QUAT, names(found))
   quaternions <- length(some) == 4
@@ -223,8 +233,9 @@ standardize_recording <- function(table, sr = NULL, max_fill = 5) {
                  time = out$time,
                  counter = (out$counter - out$counter[1]) / sr,
                  rows = (seq_len(nrow(out)) - 1) / sr)
-  out <- cbind(time = time, out[, setdiff(names(out), c("time", "counter")), drop = FALSE])
-  filled <- fill_gaps(out, if (time_from == "time") NULL else 1 / sr, max_fill)
+  out <- cbind(time = time, out[, setdiff(names(out), "time"), drop = FALSE])
+  out$row <- seq_len(nrow(out)) - 1L
+  filled <- fill_gaps(out, if (time_from == "time") NULL else 1 / sr, max_fill, split = split)
   out <- filled$imu
   if (!gravity) {
     q <- as.matrix(out[, COL_QUAT])
@@ -235,14 +246,20 @@ standardize_recording <- function(table, sr = NULL, max_fill = 5) {
   out <- out[, intersect(.STANDARD, names(out)), drop = FALSE]
   attr(out, "time_from") <- time_from
   attr(out, "filled") <- filled$filled
+  attr(out, "parts") <- max(out$part)
   attr(out, "gravity_from_quaternions") <- !gravity
   out
 }
 
 #' @rdname recording_columns
 #' @export
-read_recording <- function(path, sr = NULL, max_fill = 5) {
-  standardize_recording(.read_table(path), sr = sr, max_fill = max_fill)
+read_recording <- function(path, sr = NULL, max_fill = 5, split = TRUE, part = NULL) {
+  imu <- standardize_recording(.read_table(path), sr = sr, max_fill = max_fill, split = split)
+  if (is.null(part)) return(imu)
+  kept <- imu[imu$part == part, , drop = FALSE]
+  rownames(kept) <- NULL
+  for (a in c("time_from", "filled", "parts", "gravity_from_quaternions")) attr(kept, a) <- attr(imu, a)
+  kept
 }
 
 # The vertical (0, 0, 1) rotated back by quaternions (x, y, z, w): the third
@@ -262,38 +279,69 @@ read_recording <- function(path, sr = NULL, max_fill = 5) {
 #' up to \code{max_fill} in a row, they are interpolated, linearly for the
 #' time and the signals, along the shortest rotation (slerp) for the
 #' quaternions (\code{qx}, \code{qy}, \code{qz}, \code{qw}, if any); the
-#' samples read are kept as they are. An error if the time does not always
-#' increase or has a longer gap. Same as \code{fill_gaps()} in the Python
+#' samples read are kept as they are. A \code{row} column gets -1 for the
+#' samples filled. At a longer gap, with \code{split}, a new part starts
+#' (column \code{part}, from 1); without, an error. An error too if the time
+#' does not always increase. Same as \code{fill_gaps()} in the Python
 #' implementation (whose interpolated quaternions may have the opposite
 #' sign: the same rotations).
 #'
-#' @param imu Data frame with a \code{time} column (s).
+#' \code{file_positions()} gives the positions in the file of the segments
+#' of a recording (or of one part): \code{row_start} and \code{row_end}, the
+#' rows of the file (0-based, end excluded; a segment starting or ending on
+#' a sample filled takes the next sample read), and \code{counter_start} and
+#' \code{counter_end} (the counter of its first sample, and of its last
+#' sample plus 1), if the recording has a counter.
+#'
+#' @param imu Data frame with a \code{time} column (s); for
+#'   \code{file_positions()}, a recording from \code{\link{read_recording}()},
+#'   with its \code{row} column (and \code{counter}, if any).
 #' @param period Sampling period (s); by default, the median time step.
 #' @param max_fill The most missing samples filled in a row.
+#' @param split Logical: start a new part at a longer gap.
+#' @param chpt Change points of the recording.
 #'
-#' @return A list with \code{imu}, the recording filled, and \code{filled},
-#'   the number of samples filled.
+#' @return \code{fill_gaps()}: a list with \code{imu}, the recording filled
+#'   (with a \code{part} column), and \code{filled}, the number of samples
+#'   filled. \code{file_positions()}: a data frame with one row per segment.
 #'
 #' @examples
 #' imu <- data.frame(time = c(0, 1, 2, 4, 5) / 100, gx = c(0, 1, 2, 4, 5))
 #' fill_gaps(imu)
+#' file_positions(data.frame(row = c(0, 1, -1, 2, 3)), c(2, 5))
 #'
 #' @export
-fill_gaps <- function(imu, period = NULL, max_fill = 5) {
+fill_gaps <- function(imu, period = NULL, max_fill = 5, split = FALSE) {
   time <- as.numeric(imu$time)
   if (length(time) < 2) .recording_error("fewer than 2 samples")
   step <- diff(time)
   if (any(step <= 0)) .recording_error("the time does not always increase")
   if (is.null(period)) period <- stats::median(step)
   k <- pmax(as.integer(round(step / period)), 1L)  # round half to even, as NumPy's rint
-  if (max(k) - 1L > max_fill) {
+  long <- k - 1L > max_fill
+  if (any(long) && !split) {
     i <- which.max(k)
     .recording_error(sprintf(paste("gap in the time: %s s at t = %s s (sampling period %s s,",
                                    "%d missing samples, at most %d filled)"),
                              .g(step[i]), .g(time[i]), .g(period), k[i] - 1L, as.integer(max_fill)))
   }
+  part <- c(1L, 1L + cumsum(long))
+  pieces <- lapply(seq_len(part[length(part)]), function(p) {
+    rows <- which(part == p)
+    piece <- .fill_part(imu[rows, , drop = FALSE], k[utils::head(rows, -1)])
+    piece$imu$part <- rep(p, nrow(piece$imu))
+    piece
+  })
+  out <- do.call(rbind, lapply(pieces, `[[`, "imu"))
+  rownames(out) <- NULL
+  list(imu = out, filled = as.integer(sum(vapply(pieces, `[[`, numeric(1), "filled"))))
+}
+
+# Fill one part: k[i] periods between samples i and i + 1
+.fill_part <- function(imu, k) {
+  rownames(imu) <- NULL
   filled <- sum(k - 1L)
-  if (filled == 0) return(list(imu = imu, filled = 0L))
+  if (filled == 0) return(list(imu = imu, filled = 0))
   known <- c(0L, cumsum(k))
   grid <- seq(0L, known[length(known)])
   out <- imu[rep(1L, length(grid)), , drop = FALSE]
@@ -305,16 +353,38 @@ fill_gaps <- function(imu, period = NULL, max_fill = 5) {
     q <- as.matrix(imu[, COL_QUAT])
     Q <- matrix(NA_real_, length(grid), 4)
     Q[known + 1L, ] <- q
-    gaps <- which(k > 1L)
-    for (g in gaps) {
-      q0 <- q[g, ]
-      q1 <- q[g + 1L, ]
+    for (g in which(k > 1L)) {
       f <- seq_len(k[g] - 1L) / k[g]
-      Q[known[g] + 1L + seq_along(f), ] <- .slerp(q0, q1, f)
+      Q[known[g] + 1L + seq_along(f), ] <- .slerp(q[g, ], q[g + 1L, ], f)
     }
     for (i in 1:4) out[[COL_QUAT[i]]] <- Q[, i]
   }
-  list(imu = out, filled = as.integer(filled))
+  if ("row" %in% names(out)) {
+    row <- rep(-1L, length(grid))
+    row[known + 1L] <- as.integer(imu$row)
+    out$row <- row
+  }
+  if ("counter" %in% names(out)) out$counter <- round(out$counter)
+  list(imu = out, filled = filled)
+}
+
+#' @rdname fill_gaps
+#' @export
+file_positions <- function(imu, chpt) {
+  chpt <- as.integer(chpt)
+  start <- c(0L, utils::head(chpt, -1))
+  row <- as.numeric(imu$row)
+  # the row of the next sample read, at or after each sample (the last one is read)
+  next_row <- row
+  for (i in rev(seq_along(row))) if (row[i] < 0) next_row[i] <- next_row[i + 1L]
+  next_row <- c(next_row, row[length(row)] + 1)
+  out <- data.frame(row_start = next_row[start + 1L], row_end = next_row[chpt + 1L])
+  if ("counter" %in% names(imu)) {
+    counter <- as.numeric(imu$counter)
+    out$counter_start <- counter[start + 1L]
+    out$counter_end <- counter[chpt] + 1
+  }
+  out
 }
 
 # Quaternions between q0 and q1 (x, y, z, w), at the fractions f, along the
@@ -407,33 +477,46 @@ check_quaternions <- function(imu) {
   angle
 }
 
-# The checks of one file: a one-row data frame
-.describe <- function(path, recording, sr = NULL, max_fill = 5) {
-  row <- list(recording = recording, path = path, ok = FALSE, samples = 0L, duration_s = NA_real_,
-              sr = NA_real_, time_from = "", filled = 0L, quaternions = FALSE,
+# The checks of one file: a data frame with one row per part of the recording
+.describe <- function(path, recording, sr = NULL, max_fill = 5, split = TRUE) {
+  row <- list(recording = recording, path = path, part = 1L, ok = FALSE, samples = 0L,
+              duration_s = NA_real_, sr = NA_real_, time_from = "", filled = 0L, quaternions = FALSE,
               gravity_from_quaternions = FALSE, problem = "")
-  result <- tryCatch({
-    imu <- read_recording(path, sr = sr, max_fill = max_fill)
-    row$samples <- nrow(imu)
-    row$time_from <- attr(imu, "time_from")
-    row$filled <- attr(imu, "filled")
-    row$gravity_from_quaternions <- attr(imu, "gravity_from_quaternions")
-    row$sr <- sampling_rate(imu$time)
-    row$quaternions <- has_quaternions(imu)
-    row$duration_s <- nrow(imu) / row$sr
-    norm <- stats::median(sqrt(rowSums(as.matrix(imu[, COL_ACC_G])^2)))
-    if (!(norm > 0.9 && norm < 1.1)) {
-      .recording_error(sprintf(paste("the gravitational acceleration is not about 1 (median norm %s):",
-                                     "is it in g?"), .g(norm, 3)))
-    }
-    if (row$quaternions) check_quaternions(imu)
-    row$ok <- TRUE
-    row
-  }, error = function(e) {
-    row$problem <- conditionMessage(e)
-    row
+  imu <- tryCatch(read_recording(path, sr = sr, max_fill = max_fill, split = split),
+                  error = function(e) conditionMessage(e))
+  if (is.character(imu)) {
+    row$problem <- imu
+    return(as.data.frame(row, stringsAsFactors = FALSE))
+  }
+  parts <- attr(imu, "parts")
+  row$time_from <- attr(imu, "time_from")
+  row$gravity_from_quaternions <- attr(imu, "gravity_from_quaternions")
+  rows <- lapply(seq_len(parts), function(p) {
+    piece <- imu[imu$part == p, , drop = FALSE]
+    r <- row
+    r$part <- p
+    r$samples <- nrow(piece)
+    r$filled <- sum(piece$row < 0)
+    if (parts > 1) r$recording <- sprintf("%s-part%d", recording, p)
+    r <- tryCatch({
+      r$sr <- sampling_rate(piece$time)
+      r$quaternions <- has_quaternions(piece)
+      r$duration_s <- nrow(piece) / r$sr
+      norm <- stats::median(sqrt(rowSums(as.matrix(piece[, COL_ACC_G])^2)))
+      if (!(norm > 0.9 && norm < 1.1)) {
+        .recording_error(sprintf(paste("the gravitational acceleration is not about 1 (median norm %s):",
+                                       "is it in g?"), .g(norm, 3)))
+      }
+      if (r$quaternions) check_quaternions(piece)
+      r$ok <- TRUE
+      r
+    }, error = function(e) {
+      r$problem <- conditionMessage(e)
+      r
+    })
+    as.data.frame(r, stringsAsFactors = FALSE)
   })
-  as.data.frame(result, stringsAsFactors = FALSE)
+  do.call(rbind, rows)
 }
 
 #' Check the Recordings of a Folder
@@ -458,10 +541,14 @@ check_quaternions <- function(imu) {
 #'   file.
 #' @param sr Sampling rate (Hz) of the files without a time column.
 #' @param max_fill The most missing samples filled in a row (default 5).
+#' @param split Logical: split a recording with a longer gap into parts, one
+#'   row each (\code{<recording>-part1}, ...), checked separately (default
+#'   \code{TRUE}); otherwise the file is rejected.
 #' @param table A data frame from \code{check_recordings()}.
 #'
 #' @return \code{check_recordings()}: a data frame with columns
-#'   \code{recording}, \code{path}, \code{ok}, \code{samples},
+#'   \code{recording} (with the part if there are several), \code{path},
+#'   \code{part} (from 1), \code{ok}, \code{samples},
 #'   \code{duration_s}, \code{sr} (Hz), \code{time_from} (\code{"time"},
 #'   \code{"counter"} or \code{"rows"}), \code{filled} (samples filled),
 #'   \code{quaternions}, \code{gravity_from_quaternions} and
@@ -477,17 +564,20 @@ check_quaternions <- function(imu) {
 #' }
 #'
 #' @export
-check_recordings <- function(paths, folder, min_samples = 100, progress = NULL, sr = NULL, max_fill = 5) {
+check_recordings <- function(paths, folder, min_samples = 100, progress = NULL, sr = NULL, max_fill = 5,
+                             split = TRUE) {
   root <- normalizePath(folder, winslash = "/")
   rows <- vector("list", length(paths))
   for (i in seq_along(paths)) {
     full <- normalizePath(paths[i], winslash = "/")
     relative <- if (startsWith(full, paste0(root, "/"))) substring(full, nchar(root) + 2) else basename(full)
-    rows[[i]] <- .describe(paths[i], tools::file_path_sans_ext(relative), sr = sr, max_fill = max_fill)
+    rows[[i]] <- .describe(paths[i], tools::file_path_sans_ext(relative), sr = sr, max_fill = max_fill,
+                           split = split)
     if (!is.null(progress)) progress(i, length(paths))
   }
   table <- if (length(rows)) do.call(rbind, rows) else
-    data.frame(recording = character(0), path = character(0), ok = logical(0), samples = integer(0),
+    data.frame(recording = character(0), path = character(0), part = integer(0), ok = logical(0),
+               samples = integer(0),
                duration_s = numeric(0), sr = numeric(0), time_from = character(0), filled = integer(0),
                quaternions = logical(0), gravity_from_quaternions = logical(0),
                problem = character(0), stringsAsFactors = FALSE)
