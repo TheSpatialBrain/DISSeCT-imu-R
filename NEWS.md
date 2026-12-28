@@ -1,3 +1,14 @@
+# dissect (development version)
+
+Adds the processing of a batch of recordings, for new data, as `dissect.recordings` and `dissect.batch` in the Python implementation. Results of the existing functions are unchanged.
+
+* **Recordings**: `find_files()` finds the files of a folder and its subfolders (CSV, text, Parquet, `.rds`); `match_columns()`, `standardize_recording()` and `read_recording()` match their column names loosely (time; acceleration; angular velocity `g` or `w`; gravitational acceleration `aG` or `_G`; optional quaternions `q`, `quat`, `quaternion`); `check_recordings()` checks each file: columns, missing values, a time that increases without gaps (`sampling_rate()`), a sampling rate common to all the files (`common_rate()`), a gravitational acceleration in g, quaternions complete, of unit norm and agreeing with the gravitational acceleration (`check_quaternions()`, `gravity_angle()`). The attitude is estimated beforehand.
+* **Batch**: one segmentation model for all the recordings (`fit_shared_model()`, `zscore()`); change point detection of the chunks of all the recordings together (`segment_recordings()`, `chunk_bounds()`: a last chunk too short for two segments is joined to the previous one); the first and last segments of each recording marked `edge` (`segments_table()`, `window_ids()`) and left out of the features (`compute_features_recordings()`, `compute_segment_features()`); `process_folder()` runs it all.
+* `compute_feature_without_quaternions()` and `compute_imu_features_gravity()`: the 192 kinematic features that need no quaternions, the same as those of `compute_feature_all()`; `HEADING_FEATURES`, the 6 that need them.
+* `article_model()` and `assign_to_article()`: put new segments in the clusters of the article, its mixture rebuilt in the space of the features available.
+* Walkthrough 6: a batch of recordings.
+* Tests against the Python implementation (`dev/make_batch_reference.py`): the same checks and messages, model, change points and features.
+
 # dissect 0.1.0 (2026-12-22)
 
 First release of the R implementation of DISSeCT. It ports the Python implementation, [DISSeCT-imu-python](https://github.com/TheSpatialBrain/DISSeCT-imu-python) (itself a fork of [rfayat/DISSeCT](https://github.com/rfayat/DISSeCT) by Romain Fayat), and uses the same example data.

@@ -17,7 +17,7 @@ It is a port of the Python implementation, [DISSeCT-imu-python](https://github.c
 
 ## Walkthroughs
 
-Six walkthroughs, in [`markdowns/`](markdowns), go through the pipeline on the example data, one per notebook of the Python implementation:
+Seven walkthroughs, in [`markdowns/`](markdowns), go through the pipeline on the example data, one per notebook of the Python implementation:
 
 0. [Attitude estimation](markdowns/0_attitude_estimation.md): orientation, gravitational and residual acceleration, with the EKF of IMU-analysis.
 1. [Change point detection](markdowns/1_changepoint.md): segmentation of the recording.
@@ -25,12 +25,30 @@ Six walkthroughs, in [`markdowns/`](markdowns), go through the pipeline on the e
 3. [Clustering](markdowns/3_clustering.md): outliers, PCA, Gaussian mixture, UMAP, and the clusters of the article.
 4. [Skeletons in 3D](markdowns/4_plot_skeleton.md): the pose of the rat, from videos.
 5. [Tilt and heading on the sphere](markdowns/5_polar_plot.md): one segment in 3D and on a map of the sphere.
+6. [A batch of recordings](markdowns/6_batch.md): your own recordings, a folder of files checked, segmented with one model, described and put in the clusters of the article.
+
+## Your own recordings
+
+To run DISSeCT on a folder of your recordings, see [walkthrough 6](markdowns/6_batch.md). In short, each file (CSV, text, Parquet or `.rds`, in the folder or its subfolders) is a table with one row per sample and the columns `time` (s), `ax`, `ay`, `az` (g), `gx`, `gy`, `gz` (degrees/s, or `wx`...), `aGx`, `aGy`, `aGz` (the gravitational acceleration, in g, or `ax_G`...) and optionally the quaternions `qw`, `qx`, `qy`, `qz`. The attitude is estimated beforehand (walkthrough 0). Then:
+
+```r
+result <- process_folder("my_recordings", "csv", cores = 4)
+result$recordings  # the files, accepted or rejected, and why
+result$segments    # one model segments all the recordings; edge segments marked
+result$features    # 240 features per segment (234 without quaternions)
+clusters <- assign_to_article(result$features,
+                              article_model(read_example_data("features"), read_example_data("summary_table"),
+                                            columns = names(result$features)[-1]))
+```
+
+`check_recordings()` matches the column names loosely and checks each file (columns, values, regular time, the same sampling rate for all, the quaternions against the gravitational acceleration), with the same messages as the Python implementation. `fit_shared_model()` computes the z-scores and the kernel bandwidth of the change point detection once over all the recordings, as the article did for its data; the first and last segments of each recording, cut by its limits, are left out of the features. The Python implementation reads pickles where R reads `.rds` files.
 
 ## Agreement with the Python implementation and the article
 
 - **Segmentation:** the same change points as the Python implementation, with the same parameters.
 - **Kinematic features:** the same as the Python implementation's (to within 1e-12), and as the article's, except the zero crossings of the angular velocity in a few percent of the segments.
 - **Time-frequency features:** the same as the article's (to within 1e-13); the Python implementation computes another quantity.
+- **Batches of recordings:** the same checks and messages, the same change points (with the same model), the same features (to within 1e-7) and the same clusters of the article as the Python implementation, on the example recording; the kernel bandwidth estimated from random samples differs by a few percent.
 - **Clustering:** the same outliers and PCA as the Python implementation. A Gaussian mixture with 48 components depends on its starting point, so no fit reproduces the article's clusters; the article's mixture can be rebuilt from its probabilities.
 
 The walkthroughs are rendered from `dev/walkthroughs/` by `dev/render_walkthroughs.R`, and the reference outputs of the tests are made by the scripts of `dev/`.
