@@ -11,7 +11,12 @@ Writes, in the fixtures folder:
   quaternions; sub/rec_b.parquet, 6 s, no quaternions, other column names),
   made with tests/helpers.py of DISSeCT-imu-python;
 - batch_checks/: small CSV recordings (100 Hz), good and bad, for
-  check_recordings();
+  check_recordings(), without and with a sampling rate given (sr = 100):
+  among them, a file laid out as those of the EBRAINS dataset of the article
+  (a counter with lost samples, quaternions, no time and no gravitational
+  acceleration) and a file with lost samples to fill;
+- batch_counter_read.csv.gz: that EBRAINS-like file as read (sr = 100),
+  missing samples filled and gravitational acceleration computed;
 - batch_reference.json: the column matching of a few spellings, the checks
   of both folders, the shared model (gamma on all the samples, so that it
   does not depend on the random generator), the change points, the window
@@ -76,10 +81,16 @@ files = {
     "partial_q": with_q.drop(columns="qz"), "no_time": good.drop(columns="time"),
     "two_gx": good.assign(wx=good.gx), "short": good.iloc[:50],
     "rate": recording(3, sr=50, seed=7, quaternions=False),
+    "filled": good.drop(index=[50, 51, 200]),
+    "counter": with_q.drop(columns=["time", "ax_G", "ay_G", "az_G"]).assign(
+        counter=np.arange(len(with_q)) + 831811).drop(index=[20, 21, 22, 150]),
 }
 for name, t in files.items():
     t.to_csv(checks / f"{name}.csv", index=False, float_format="%.8g")
 check_table = rec.check_recordings(rec.find_files(checks, "csv"), checks)
+check_table_sr = rec.check_recordings(rec.find_files(checks, "csv"), checks, sr=100)
+counter_read = rec.read_recording(checks / "counter.csv", sr=100)
+counter_read.to_csv(out / "batch_counter_read.csv.gz", index=False, float_format="%.17g")
 
 spellings = [
     ["time", "ax", "ay", "az", "gx", "gy", "gz", "aGx", "aGy", "aGz"],
@@ -100,9 +111,11 @@ reference = {
         "gravity_angle_median": float(np.median(rec.gravity_angle(rec.read_recording(paths[0])))),
     },
     "checks": check_table.drop(columns="path").replace({np.nan: None}).to_dict("list"),
+    "checks_sr": check_table_sr.drop(columns="path").replace({np.nan: None}).to_dict("list"),
     "chunk_bounds": {f"{n}": batch.chunk_bounds(n, 3000, 10) for n in (9000, 9015, 9020, 15)},
 }
 (out / "batch_reference.json").write_text(json.dumps(reference, indent=1) + "\n")
 print(table.drop(columns="path"))
 print(check_table[["recording", "ok", "problem"]].to_string())
+print(check_table_sr[["recording", "ok", "time_from", "filled", "problem"]].to_string())
 print("model:", model["gamma"], "chpts:", [len(c) for c in chpts], "features:", features.shape)

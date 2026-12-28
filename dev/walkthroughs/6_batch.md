@@ -12,15 +12,17 @@ This walkthrough follows the Python notebook `notebooks/06_batch.ipynb` of [DISS
 
 | Columns | Content | Other accepted names |
 | --- | --- | --- |
-| `time` | time, in s (mandatory) | `t`, `timestamp` |
+| `time` | time, in s (or the sampling rate given) | `t`, `timestamp` |
 | `ax`, `ay`, `az` | acceleration, in g | |
 | `gx`, `gy`, `gz` | angular velocity, in degrees/s | `wx`, `wy`, `wz` |
-| `aGx`, `aGy`, `aGz` | gravitational acceleration, in g | `ax_G`, `ay_G`, `az_G` |
+| `aGx`, `aGy`, `aGz` | gravitational acceleration, in g (or computed from the quaternions) | `ax_G`, `ay_G`, `az_G` |
 | `qw`, `qx`, `qy`, `qz` | attitude quaternions, optional (`qw` the scalar part) | `quat_w`, ..., `quaternion_w`, ... |
 
 Names are matched loosely: upper or lower case, with or without `_`, `-` or `.` (`aG_x`, `AG-X` and `a_g_x` all work). The attitude (gravitational acceleration, and quaternions if any) must be estimated beforehand, with the calibration of the sensor: see [walkthrough 0](0_attitude_estimation.md) and IMU-analysis. The quaternions must rotate the frame of the head into the Earth frame (z up), as those of the example data.
 
 Without quaternions, the 6 heading features (`HEADING_FEATURES`) cannot be computed; the 192 other kinematic features can, and the 42 time-frequency features.
+
+**Without a time column**, give the sampling rate (`sr = 300`, in `check_recordings()` and `process_folder()`): the time is then built from a sample counter (`counter`, `count`, `sample_index`...) if there is one, which shows the samples lost, or from the row number. This is the case of the CSV files of the EBRAINS dataset of the article ([10.25493/8ATR-V87](https://doi.org/10.25493/8ATR-V87)), which have a counter, the accelerometer, the gyroscope and the quaternions. **Missing samples** (a time or counter step of more than one sample) are filled, up to `max_fill` in a row (5 by default): the signals are interpolated linearly, the quaternions along the shortest rotation; a longer gap rejects the file. **Without gravitational acceleration columns**, it is computed from the quaternions, as in the example data. The table of `check_recordings()` tells, for each file, where its time comes from (`time_from`), how many samples were filled (`filled`) and whether the gravitational acceleration was computed (`gravity_from_quaternions`).
 
 ---
 

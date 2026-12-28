@@ -14,18 +14,54 @@ test_that("column names are matched loosely, as in Python", {
   expect_error(match_columns(c("gx", "wx")), "two columns match 'gx': 'gx' and 'wx'")
 })
 
-test_that("check_recordings gives the same checks and messages as Python", {
-  ref <- batch_reference()$checks
-  folder <- test_path("fixtures", "batch_checks")
-  table <- check_recordings(find_files(folder, "csv"), folder)
-  expect_equal(table$recording, unlist(ref$recording))
-  expect_equal(table$ok, unlist(ref$ok))
-  expect_equal(table$problem, unlist(ref$problem))
-  expect_equal(table$samples, unlist(ref$samples))
+expect_same_checks <- function(table, ref) {
+  for (column in c("recording", "ok", "problem", "samples", "time_from", "filled", "quaternions",
+                   "gravity_from_quaternions")) {
+    expect_equal(table[[column]], unlist(ref[[column]]), info = column)
+  }
   ok <- table$ok
   expect_equal(table$sr[ok], unlist(ref$sr[ok]), tolerance = 1e-9)
-  expect_equal(table$quaternions, unlist(ref$quaternions))
+}
+
+test_that("check_recordings gives the same checks and messages as Python", {
+  folder <- test_path("fixtures", "batch_checks")
+  table <- check_recordings(find_files(folder, "csv"), folder)
+  expect_same_checks(table, batch_reference()$checks)
   expect_equal(common_rate(table), 100, tolerance = 1e-9)
+  # with a sampling rate for the files without a time column
+  table <- check_recordings(find_files(folder, "csv"), folder, sr = 100)
+  expect_same_checks(table, batch_reference()$checks_sr)
+})
+
+test_that("a file without time nor gravity is read as in Python, lost samples filled", {
+  path <- test_path("fixtures", "batch_checks", "counter.csv")
+  expect_error(read_recording(path), "missing columns: time \\(or give the sampling rate\\)")
+  imu <- read_recording(path, sr = 100)
+  expected <- utils::read.csv(test_path("fixtures", "batch_counter_read.csv.gz"))
+  expect_equal(attr(imu, "time_from"), "counter")
+  expect_equal(attr(imu, "filled"), 4L)
+  expect_true(attr(imu, "gravity_from_quaternions"))
+  expect_equal(names(imu), names(expected))
+  others <- setdiff(names(imu), COL_QUAT)
+  expect_equal(imu[, others], expected[, others], tolerance = 1e-12)
+  # the same rotations (a quaternion or its opposite; the file has 8 digits)
+  unit <- function(q) q / sqrt(rowSums(q^2))
+  d <- abs(rowSums(unit(as.matrix(imu[, COL_QUAT])) * unit(as.matrix(expected[, COL_QUAT]))))
+  expect_equal(d, rep(1, nrow(imu)), tolerance = 1e-12)
+})
+
+test_that("fill_gaps interpolates up to max_fill missing samples", {
+  imu <- data.frame(time = c(0, 1, 2, 4, 5, 8) / 100, gx = c(0, 1, 2, 4, 5, 8))
+  res <- fill_gaps(imu)
+  expect_equal(res$filled, 3L)
+  expect_equal(res$imu$gx, 0:8)
+  expect_equal(res$imu$time, (0:8) / 100)
+  expect_error(fill_gaps(imu, max_fill = 1), "2 missing samples, at most 1 filled")
+  expect_equal(fill_gaps(imu[1:3, ])$filled, 0L)
+  # quaternions along the shortest rotation: half way between 0 and 90 degrees about z
+  q <- data.frame(time = c(0, 2) / 100, qx = 0, qy = 0, qz = c(0, -sin(pi / 4)), qw = c(1, -cos(pi / 4)))
+  half <- fill_gaps(q, period = 0.01)$imu[2, COL_QUAT]
+  expect_equal(abs(unlist(half)), c(0, 0, sin(pi / 8), cos(pi / 8)), ignore_attr = TRUE)
 })
 
 test_that("each file type is read, with its columns standardized", {

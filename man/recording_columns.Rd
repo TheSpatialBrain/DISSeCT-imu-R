@@ -10,9 +10,9 @@
 \usage{
 match_columns(columns)
 
-standardize_recording(table)
+standardize_recording(table, sr = NULL, max_fill = 5)
 
-read_recording(path)
+read_recording(path, sr = NULL, max_fill = 5)
 
 has_quaternions(imu)
 }
@@ -20,6 +20,11 @@ has_quaternions(imu)
 \item{columns}{Character vector: the column names of a file.}
 
 \item{table}{A data frame.}
+
+\item{sr}{Sampling rate (Hz), needed only for a table without a time
+column.}
+
+\item{max_fill}{The most missing samples filled in a row (default 5).}
 
 \item{path}{Path of a file.}
 
@@ -31,21 +36,25 @@ has_quaternions(imu)
   a data frame. \code{has_quaternions()}: logical.
 }
 \description{
-A recording is a table with one row per sample and at least these columns:
+A recording is a table with one row per sample and these columns:
 \itemize{
-  \item a time column, in seconds: \code{time}, \code{t} or
-    \code{timestamp};
+  \item the time, in seconds: \code{time}, \code{t} or
+    \code{timestamp}. Without it, the sampling rate must be given
+    (\code{sr}): the time is then built from a sample counter
+    (\code{counter}, \code{count}, \code{sample_index}, ...), which shows
+    the samples lost, or else from the row number;
   \item the acceleration, in g: \code{ax}, \code{ay}, \code{az};
   \item the angular velocity, in degrees/s: \code{gx}, \code{gy},
     \code{gz} (or \code{wx}, \code{wy}, \code{wz});
   \item the gravitational acceleration, in g: \code{aGx}, \code{aGy},
-    \code{aGz} (or \code{ax_G}, ...);
+    \code{aGz} (or \code{ax_G}, ...), or the quaternions;
   \item optionally, the quaternions of the attitude: \code{qw}, \code{qx},
     \code{qy}, \code{qz} (or \code{quat_w}, ..., \code{quaternion_w},
     ...), \code{qw} being the scalar part. They rotate the frame of the
     head into the Earth frame (z up): the gravitational acceleration,
     normalized, is the vertical (0, 0, 1) rotated back by each quaternion.
-    Numbered names (\code{q0}, ...) are not accepted: some tools put the
+    Without gravitational acceleration columns, it is computed so, as in
+    the example data. Numbered names (\code{q0}, ...) are not accepted: some tools put the
     scalar first, others last.
 }
 }
@@ -56,12 +65,18 @@ Names are matched loosely: upper or lower case, with or without \code{_},
 x). Other columns are ignored. The attitude must be estimated beforehand
 (it needs calibration data specific to the sensor and the experiment).
 
+Missing samples (a time step of k sampling periods, k > 1) are filled, up
+to \code{max_fill} in a row (see \code{\link{fill_gaps}()}); a longer gap
+is an error.
+
 \code{match_columns()} gives, for each column found, the name of the column
 of the file. \code{standardize_recording()} returns the table with
 DISSeCT's column names (\code{time}, \code{COL_ACC}, \code{COL_GYR},
 \code{COL_ACC_G}, \code{COL_ACC_R}, \code{COL_QUAT}), the residual
-acceleration (acceleration minus gravitational acceleration) added.
-\code{read_recording()} reads a file (see \code{\link{find_files}()} for
+acceleration (acceleration minus gravitational acceleration) added, and
+the attributes \code{time_from} (\code{"time"}, \code{"counter"} or
+\code{"rows"}), \code{filled} (the number of samples filled) and
+\code{gravity_from_quaternions}. \code{read_recording()} reads a file (see \code{\link{find_files}()} for
 the file types) and standardizes it.
 }
 \examples{

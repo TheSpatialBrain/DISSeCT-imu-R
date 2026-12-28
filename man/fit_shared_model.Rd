@@ -5,7 +5,13 @@
 \alias{zscore}
 \title{One Segmentation Model for a Batch of Recordings}
 \usage{
-fit_shared_model(paths, n_gamma = 10000, seed = 0, progress = NULL)
+fit_shared_model(
+  paths,
+  n_gamma = 10000,
+  seed = 0,
+  progress = NULL,
+  read_options = NULL
+)
 
 zscore(X, model)
 }
@@ -20,6 +26,10 @@ left untouched.}
 
 \item{progress}{Optional function \code{(done, total)}, called after each
 recording is read.}
+
+\item{read_options}{List of arguments of \code{\link{read_recording}()}
+(\code{sr} for recordings without a time column, \code{max_fill}), the
+same as for \code{check_recordings()}.}
 
 \item{X}{Numeric matrix of the signals (columns \code{ax_G}, \code{ay_G},
 \code{az_G}, \code{gx}, \code{gy}, \code{gz}).}

@@ -5,7 +5,14 @@
 \alias{common_rate}
 \title{Check the Recordings of a Folder}
 \usage{
-check_recordings(paths, folder, min_samples = 100, progress = NULL)
+check_recordings(
+  paths,
+  folder,
+  min_samples = 100,
+  progress = NULL,
+  sr = NULL,
+  max_fill = 5
+)
 
 common_rate(table)
 }
@@ -21,12 +28,18 @@ common_rate(table)
 \item{progress}{Optional function \code{(done, total)}, called after each
 file.}
 
+\item{sr}{Sampling rate (Hz) of the files without a time column.}
+
+\item{max_fill}{The most missing samples filled in a row (default 5).}
+
 \item{table}{A data frame from \code{check_recordings()}.}
 }
 \value{
 \code{check_recordings()}: a data frame with columns
   \code{recording}, \code{path}, \code{ok}, \code{samples},
-  \code{duration_s}, \code{sr} (Hz), \code{quaternions} and
+  \code{duration_s}, \code{sr} (Hz), \code{time_from} (\code{"time"},
+  \code{"counter"} or \code{"rows"}), \code{filled} (samples filled),
+  \code{quaternions}, \code{gravity_from_quaternions} and
   \code{problem}. \code{common_rate()}: the sampling rate of the accepted
   recordings (their median).
 }
@@ -46,6 +59,8 @@ Python implementation.
 \dontrun{
 table <- check_recordings(find_files("my_recordings", "csv"), "my_recordings")
 table[!table$ok, c("recording", "problem")]
+# files without a time column, recorded at 300 Hz
+table <- check_recordings(find_files("my_recordings", "csv"), "my_recordings", sr = 300)
 }
 
 }
